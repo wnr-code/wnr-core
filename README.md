@@ -52,7 +52,13 @@ dependencies {
     implementation("com.wnr:wnr-core:1.0.0")
 }
 ```
+Alternatip Github
+```kotlin
+dependencies {
+    implementation("com.github.wnr-code:wnr-core:1.0.0")
 
+}
+```
 ---
 
 ## ✨ Highlight Kode
