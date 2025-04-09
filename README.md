@@ -1,11 +1,11 @@
 
 # 🧠 WNR Core Library
 
-> Infinity++ EditionExperiment – AI-Enhanced Retrofit-Like HTTP Core with Kotlin Supremacy.
+> Infinity++ Edition – AI-Enhanced Retrofit-Like HTTP Core with Kotlin Supremacy.
 
 WNR Core adalah pustaka backend Android/Kotlin yang dirancang untuk mempercepat pengembangan aplikasi modern dengan fitur AI-Ready, smart annotations, dan eksekusi berbasis refleksi tingkat lanjut.
 
-[![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)](https://github.com/wnr-code/wnroke-core/actions)
+[![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)](https://github.com/wnr-code/wnr-core/actions)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Kotlin](https://img.shields.io/badge/kotlin-1.9.21-orange?style=flat-square)](https://kotlinlang.org)
 [![Platform](https://img.shields.io/badge/platform-JVM%20%7C%20Android-blue?style=flat-square)](#)
@@ -32,7 +32,7 @@ WNR Core adalah pustaka backend Android/Kotlin yang dirancang untuk mempercepat 
 ## 🧱 Struktur Modul
 
 ```
-wnroke-core/
+wnr-core/
 ├── core/             <- Komponen inti: Client, Request, Response, Interceptor, Retry, dsb
 ├── annotations/      <- Semua anotasi kustom: @GET, @POST, @Query, @AiEnhanced, dll
 ├── builder/          <- WnrClientBuilder & InvocationHandler berbasis anotasi
@@ -49,7 +49,7 @@ Tambahkan ke `build.gradle.kts` project kamu:
 
 ```kotlin
 dependencies {
-    implementation("com.wnr:wnroke-core:1.0.0")
+    implementation("com.wnr:wnr-core:1.0.0")
 }
 ```
 
@@ -101,7 +101,7 @@ Kode ini dirilis bebas pakai untuk pengembangan aplikasi oleh komunitas WNR.
 **Dukungan & Donasi:**  
 [☕ Trakteer kami](https://trakteer.id/anichinapk/tip?open=true) jika kamu suka proyek ini ❤️
 
-**Website:** https://wnr.app
+**Website:** [https://wnr.app](https://wnr.app)
 
 ---
 
