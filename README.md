@@ -1,9 +1,16 @@
 
 # 🧠 WNR Core Library
 
-> Infinity++ Edition – AI-Enhanced Retrofit-Like HTTP Core with Kotlin Supremacy.
+> Infinity++ EditionExperiment – AI-Enhanced Retrofit-Like HTTP Core with Kotlin Supremacy.
 
 WNR Core adalah pustaka backend Android/Kotlin yang dirancang untuk mempercepat pengembangan aplikasi modern dengan fitur AI-Ready, smart annotations, dan eksekusi berbasis refleksi tingkat lanjut.
+
+[![Build](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)](https://github.com/wnr-code/wnroke-core/actions)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Kotlin](https://img.shields.io/badge/kotlin-1.9.21-orange?style=flat-square)](https://kotlinlang.org)
+[![Platform](https://img.shields.io/badge/platform-JVM%20%7C%20Android-blue?style=flat-square)](#)
+[![AI Engine](https://img.shields.io/badge/AI-wnr--intelli--AEP-purple?style=flat-square)](https://wnr.app)
+[![Support](https://img.shields.io/badge/support-Trakteer-red?style=flat-square&logo=buy-me-a-coffee)](https://trakteer.id/anichinapk/tip?open=true)
 
 ---
 
