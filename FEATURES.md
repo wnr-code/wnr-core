@@ -1,5 +1,5 @@
 
-# 📦 Fitur Library `wnroke-core`
+# 📦 Fitur Library `wnr-core`
 
 🔧 Versi: `1.0.0` · Diperbarui: 09 April 2025  
 🧠 Engine: `wnr-intelli-AEP` · Dibangun oleh: `AEP` · Situs: [https://wnr.app](https://wnr.app)
@@ -8,7 +8,7 @@
 
 ## ✨ Fitur Utama
 
-Berikut adalah daftar fitur lengkap yang tersedia di dalam library `wnroke-core`:
+Berikut adalah daftar fitur lengkap yang tersedia di dalam library `wnr-core`:
 
 - ✅ **WnrRequest** - Builder HTTP universal: mendukung GET, POST, PUT, PATCH, DELETE dengan fluent API.
 - ✅ **WnrClient** - HTTP client wrapper ringan berbasis OkHttp dengan logging, debug mode, dan support Interceptor.

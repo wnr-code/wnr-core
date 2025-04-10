@@ -1,6 +1,6 @@
 plugins {
-    kotlin("jvm") version "1.9.21"
-    kotlin("plugin.serialization") version "1.9.21"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     `maven-publish`
 }
 
@@ -12,17 +12,16 @@ repositories {
 }
 
 dependencies {
-    // Kotlin stdlib
     implementation(kotlin("stdlib"))
 
-    // Gson + Kotlinx Serialization
+    // JSON libraries
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
 
-    // OkHttp for HTTP client
+    // HTTP client
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Unit Testing
+    // Unit testing
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }
@@ -33,16 +32,16 @@ tasks.test {
 
 publishing {
     publications {
-        create<MavenPublication>("wnrokeCore") {
+        create<MavenPublication>("wnrCore") {
             from(components["java"])
             groupId = "com.wnr"
-            artifactId = "wnroke-core"
+            artifactId = "wnr-core"
             version = "1.0.0"
 
             pom {
-                name.set("Wnroke Core")
-                description.set("Core runtime tools & HTTP client by WNR (AI-ready)")
-                url.set("https://wnr.app")
+                name.set("WNR Core")
+                description.set("AI-enhanced HTTP core library with Kotlin")
+                url.set("https://github.com/wnr-code/wnr-core")
                 licenses {
                     license {
                         name.set("MIT License")
@@ -56,7 +55,16 @@ publishing {
                         url.set("https://wnr.app")
                     }
                 }
+                scm {
+                    connection.set("scm:git:https://github.com/wnr-code/wnr-core.git")
+                    developerConnection.set("scm:git:ssh://git@github.com:wnr-code/wnr-core.git")
+                    url.set("https://github.com/wnr-code/wnr-core")
+                }
             }
         }
+    }
+
+    repositories {
+        mavenLocal()
     }
 }
