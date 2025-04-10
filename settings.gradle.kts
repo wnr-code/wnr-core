@@ -1,1 +1,1 @@
-rootProject.name = "wnroke-core"
+rootProject.name = "wnr-core"
