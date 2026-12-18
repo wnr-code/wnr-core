@@ -134,6 +134,34 @@ class WnrClient internal constructor(
         return executeWithPolicy(builder.build(), retryManagerOverride)
     }
 
+    /**
+     * Eksekusi request dengan body **streaming** (tidak dimuat ke memori).
+     *
+     * Pemanggil WAJIB menutup `StreamedResponse` (pakai `use { }`) agar koneksi
+     * kembali ke pool. Bila server membalas non-2xx, body dibaca sebagai teks
+     * (biasanya kecil) dan dikembalikan sebagai [WnrResponse.Error].
+     */
+    suspend fun executeStreaming(request: Request): WnrResponse<StreamedResponse> = withContext(Dispatchers.IO) {
+        try {
+            val response = httpClient.newCall(request).execute()
+            if (!response.isSuccessful) {
+                val errorBody = runCatching { response.body?.string() ?: "" }.getOrDefault("")
+                val hint = RetryManager.parseRetryAfter(response.headers.get("Retry-After"))
+                response.close()
+                return@withContext WnrResponse.Error(
+                    code = response.code,
+                    message = errorBody.ifBlank { response.message },
+                    retryAfterMs = hint
+                )
+            }
+            WnrResponse.Success(StreamedResponse(response, response.code))
+        } catch (e: IOException) {
+            WnrResponse.Error(-1, e.message ?: "Koneksi gagal", e)
+        } catch (e: Exception) {
+            WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan tidak diketahui", e)
+        }
+    }
+
     /** Upload file dengan progress. */
     suspend fun uploadFile(
         endpoint: String,
@@ -261,7 +289,11 @@ class WnrClient internal constructor(
                 if (response.isSuccessful) {
                     WnrResponse.Success(bodyString)
                 } else {
-                    WnrResponse.Error(response.code, bodyString.ifBlank { response.message })
+                    WnrResponse.Error(
+                        code = response.code,
+                        message = bodyString.ifBlank { response.message },
+                        retryAfterMs = RetryManager.parseRetryAfter(response.headers.get("Retry-After"))
+                    )
                 }
             }
         } catch (e: IOException) {

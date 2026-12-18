@@ -29,7 +29,12 @@ sealed class WnrResponse<out T> {
     data class Error<T>(
         val code: Int,
         val message: String,
-        val throwable: Throwable? = null
+        val throwable: Throwable? = null,
+        /**
+         * Saran jeda dari server (header `Retry-After`) dalam milidetik.
+         * Dipakai [RetryManager] agar retry mengikuti kemauan server.
+         */
+        val retryAfterMs: Long? = null
     ) : WnrResponse<T>()
 
     /** Proses sedang berlangsung. */
@@ -77,14 +82,14 @@ sealed class WnrResponse<out T> {
     /** Transformasi isi Success. */
     inline fun <R> map(transform: (T) -> R): WnrResponse<R> = when (this) {
         is Success -> Success(transform(data))
-        is Error -> Error(code, message, throwable)
+        is Error -> Error(code, message, throwable, retryAfterMs)
         is Loading -> Loading
     }
 
     /** Transformasi yang juga mengembalikan [WnrResponse] (rantai request). */
     inline fun <R> flatMap(transform: (T) -> WnrResponse<R>): WnrResponse<R> = when (this) {
         is Success -> transform(data)
-        is Error -> Error(code, message, throwable)
+        is Error -> Error(code, message, throwable, retryAfterMs)
         is Loading -> Loading
     }
 
@@ -101,7 +106,7 @@ sealed class WnrResponse<out T> {
             is Success -> this
             is Error -> {
                 val (newCode, newMessage) = transform(code, message)
-                Error(newCode, newMessage, throwable)
+                Error(newCode, newMessage, throwable, retryAfterMs)
             }
             is Loading -> Loading
         }

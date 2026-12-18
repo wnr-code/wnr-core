@@ -79,8 +79,15 @@ class RetryManager(
                 return result
             }
 
-            logRetry(attempt, delayMs, result)
-            delay(withJitter(delayMs))
+            // Bila server mengirim `Retry-After`, hormati saran itu (dibatasi MAX_DELAY_MS).
+            val serverHint = (result as? WnrResponse.Error)?.retryAfterMs
+            val wait = when {
+                serverHint == null -> withJitter(delayMs)
+                else -> serverHint.coerceIn(0L, MAX_DELAY_MS)
+            }
+
+            logRetry(attempt, wait, result)
+            if (wait > 0) delay(wait)
             delayMs = calculateBackoff(delayMs)
         }
 
@@ -124,6 +131,31 @@ class RetryManager(
 
     companion object {
         private const val MAX_DELAY_MS = 60_000L
+
+        /**
+         * Baca header `Retry-After` sesuai RFC 7231:
+         * - angka detik: `"120"` → 120_000 ms
+         * - tanggal HTTP: `"Wed, 21 Oct 2015 07:28:00 GMT"` → selisih ke [nowMs]
+         *
+         * @return milidetik (>= 0) atau `null` bila header kosong/tidak valid
+         */
+        fun parseRetryAfter(value: String?, nowMs: Long = System.currentTimeMillis()): Long? {
+            val raw = value?.trim().orEmpty()
+            if (raw.isEmpty()) return null
+
+            raw.toLongOrNull()?.let { seconds ->
+                return (seconds.coerceAtLeast(0L)) * 1000L
+            }
+
+            return try {
+                val format = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                format.timeZone = java.util.TimeZone.getTimeZone("GMT")
+                val target = format.parse(raw)?.time ?: return null
+                (target - nowMs).coerceAtLeast(0L)
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         /** Error yang layak diulang: masalah jaringan, timeout, 408, 429, 5xx. */
         fun isTransientFailure(result: WnrResponse<*>): Boolean {

@@ -20,7 +20,7 @@ import okhttp3.Interceptor
 object WnrCoreConfig {
 
     /** Versi library saat ini. */
-    const val VERSION: String = "2.0.0"
+    const val VERSION: String = "2.1.0"
 
     // ===================== LOGGING =====================
     /** Aktifkan log request/response. Default MATI agar token/body tidak bocor ke log produksi. */
@@ -126,4 +126,10 @@ object WnrCoreConfig {
 
     /** Gunakan parser JSON custom (misal: Moshi/Gson adapter) */
     var useCustomJsonParser: Boolean = false
+
+    /**
+     * Konverter JSON ⇄ objek (SPI). Ganti bila ingin Moshi/Jackson/kustom.
+     * Lihat [WnrConverter].
+     */
+    var converter: WnrConverter = GsonConverter
 }

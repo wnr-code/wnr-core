@@ -13,8 +13,6 @@ import com.wnr.annotations.GET
 import com.wnr.annotations.POST
 import com.wnr.annotations.Path
 import com.wnr.annotations.Query
-import com.wnr.tools.ModelGeneratorTools
-import com.wnr.tools.OpenApiGenerator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -25,21 +23,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-// ==================== FIXTURE UNTUK OPENAPI ====================
-
-data class DemoUser(val id: Long, val name: String?, val aktif: Boolean)
-
-interface DemoApi {
-    @GET("/users/{id}")
-    suspend fun getUser(@Path("id") id: Long): WnrResponse<DemoUser>
-
-    @GET("/users")
-    suspend fun listUsers(@Query("page") page: Int, @Query("size") size: Int): WnrResponse<List<DemoUser>>
-
-    @POST("/users")
-    suspend fun createUser(@Body body: DemoUser): WnrResponse<DemoUser>
-}
 
 class V2FeaturesTest {
 
@@ -247,52 +230,7 @@ class V2FeaturesTest {
         client.close()
     }
 
-    // ==================== 9. MODEL GENERATOR (UNION ARRAY) ====================
-
-    @Test
-    fun modelGenerator_menggabungkanElemenArrayBerbeda() {
-        val json = """[{"id":1},{"id":2,"nama":"Ani"},{"id":3,"email":"a@b.c"}]"""
-        val files = ModelGeneratorTools.generate(
-            json,
-            ModelGeneratorTools.Options(rootName = "User", serialization = ModelGeneratorTools.SerializationMode.GSON)
-        )
-
-        val model = files.entries.firstOrNull { it.key != "User" }?.value
-            ?: files.values.first()
-        assertTrue(model.contains("id"), "harus punya id")
-        assertTrue(model.contains("nama"), "harus punya nama dari elemen kedua")
-        assertTrue(model.contains("email"), "harus punya email dari elemen ketiga")
-        assertTrue(model.contains("nama: String?"), "nama harus nullable karena tidak selalu ada")
-    }
-
-    // ==================== 10. OPENAPI ====================
-
-    @Test
-    fun openApi_menghasilkanSpesifikasiDariInterface() {
-        val json = OpenApiGenerator.generate(
-            services = listOf(DemoApi::class.java),
-            options = OpenApiGenerator.Options(
-                title = "Demo API",
-                version = "9.9.9",
-                serverUrl = "https://api.demo.com"
-            )
-        )
-
-        assertTrue(json.contains("\"openapi\":\"3.0.3\""))
-        assertTrue(json.contains("\"title\":\"Demo API\""))
-        assertTrue(json.contains("\"version\":\"9.9.9\""))
-        assertTrue(json.contains("/users/{id}"))
-        assertTrue(json.contains("\"get\""))
-        assertTrue(json.contains("\"post\""))
-        assertTrue(json.contains("DemoApi"))
-
-        val md = OpenApiGenerator.markdown(listOf(DemoApi::class.java), OpenApiGenerator.Options(title = "Demo API"))
-        assertTrue(md.contains("# Demo API"))
-        assertTrue(md.contains("`/users/{id}`"))
-        assertTrue(md.contains("Daftar Endpoint (3)"))
-    }
-
-    // ==================== 11. DOWNLOADER CHECKSUM ====================
+    // ==================== 9. DOWNLOADER CHECKSUM ====================
 
     @Test
     fun downloader_sha256DariByteDanFile() {
@@ -313,21 +251,7 @@ class V2FeaturesTest {
         }
     }
 
-    // ==================== 12. JSON SCHEMA EXPORTER ====================
-
-    @Test
-    fun jsonSchemaExporter_membangunSkemaDariDataClass() {
-        val schema = JsonSchemaExporter.exportJson<DemoUser>()
-        // DemoUser(id: Long, name: String?, aktif: Boolean)
-        assertTrue(schema.contains("\"type\":\"object\""))
-        assertTrue(schema.contains("\"id\""))
-        assertTrue(schema.contains("\"integer\""))
-        assertTrue(schema.contains("\"boolean\""))
-        assertTrue(schema.contains("null"), "name nullable harus memuat tipe null")
-        assertTrue(schema.contains("\"required\":[\"id\",\"aktif\"]"), "name tidak wajib karena nullable")
-    }
-
-    // ==================== 13. RATE LIMIT INTERCEPTOR ====================
+    // ==================== 12. RATE LIMIT INTERCEPTOR ====================
 
     @Test
     fun rateLimiter_memblokirSetelahKuotaHabis() {

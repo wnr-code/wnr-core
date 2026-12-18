@@ -6,6 +6,57 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.1.0] — 2026-12-18
+
+Rilis "SDK modular yang siap dipakai dari IDE".
+
+### Ditambahkan
+
+**Modularisasi**
+- Modul baru `:wnr-annotations` (76 class anotasi, tanpa dependensi) dan `:wnr-tools`
+  (23 class generator/CLI). Urutan dependensi: `annotations → core → tools → sample`.
+- Setiap modul punya `build.gradle.kts` sendiri dengan `maven-publish`.
+
+**Gradle & IDE**
+- Gradle Wrapper resmi (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`,
+  properties 8.11.1) — repo bisa langsung dibuka & di-build dari Android Studio / IntelliJ IDEA.
+- `gradle.properties` (jvmargs, parallel, caching, code style) ikut di-commit.
+- `docs/INTEGRASI-IDE.md`: langkah Android Studio, IntelliJ, backend Kotlin, Maven,
+  termasuk `minSdk 21` + core library desugaring dan tabel troubleshooting.
+
+**Ketahanan**
+- `Retry-After` (RFC 7231): `RetryManager.parseRetryAfter()` mendukung format detik dan
+  tanggal HTTP; `WnrResponse.Error.retryAfterMs` diisi dari header dan diprioritaskan
+  `RetryManager` (dibatasi 60 detik).
+
+**Ekstensibilitas**
+- SPI `WnrConverter` + `GsonConverter` (default) + `RecordingConverter` (test) melalui
+  `WnrCoreConfig.converter` — bisa diganti Moshi/Jackson.
+
+**Streaming**
+- `@Streaming` akhirnya berfungsi: `WnrClient.executeStreaming()` → `WnrResponse<StreamedResponse>`
+  (`inputStream`, `contentType`, `contentLength`, `header()`, `readText()`, `close()`).
+  Tipe kembalian yang salah → `Error(-2)` dengan pesan jelas, bukan `ClassCastException`.
+
+### Diubah
+- `JsonSchemaExporter` dipisah jelas: `exportToSwaggerSchema()` (JSON contoh → OpenAPI) dan
+  `schemaForClass()/exportClassJson()` (data class → JSON Schema draft-07). Duplikat di
+  `com.wnr.core` dihapus.
+- Versi naik ke `2.1.0` (build, `WnrCoreConfig.VERSION`, dokumentasi).
+- `.gitignore`: `gradle.properties` tidak lagi diabaikan.
+
+### Diperbaiki (temuan audit)
+- Test `wnr-core` mengimpor `wnr-tools` (pelanggaran batas modul) → dipindah ke `wnr-tools`.
+- `.gitattributes` sempat tertimpa → dikembalikan + ditambah aturan wrapper.
+- Klaim dokumentasi yang tidak akurat (versi, koordinat, "belum diimplementasikan") dibersihkan.
+
+### Test
+- **66 unit test lulus, 0 gagal** (9 kelas; sebelumnya 50).
+- Audit modular: 6 langkah kompilasi terpisah (annotations, core, tools, test core, test tools,
+  sample) → 0 error, 272 class. Rincian: [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md).
+
+---
+
 ## [2.0.0] — 2026-12-18
 
 Rilis besar: fitur profesional untuk kebutuhan produksi + toolchain modern.

@@ -101,6 +101,11 @@
  @Retention(AnnotationRetention.RUNTIME)
  annotation class Multipart
  
+ /**
+  * Respons dibaca sebagai stream (tidak dimuat seluruhnya ke memori).
+  * Fungsi harus mengembalikan `WnrResponse<StreamedResponse>`
+  * dan pemanggil wajib menutup stream-nya.
+  */
  @Target(AnnotationTarget.FUNCTION)
  @Retention(AnnotationRetention.RUNTIME)
  annotation class Streaming

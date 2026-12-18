@@ -19,5 +19,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "wnr-core"
 
+// SDK modular: anotasi (tanpa dependensi) → core (runtime) → tools (generator)
+include(":wnr-annotations")
 include(":wnr-core")
+include(":wnr-tools")
 include(":sample-app")

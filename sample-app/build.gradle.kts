@@ -7,6 +7,7 @@ description = "Contoh pemakaian wnr-core (JVM, tanpa Android SDK)"
 
 dependencies {
     implementation(project(":wnr-core"))
+    implementation(project(":wnr-tools"))
 }
 
 application {

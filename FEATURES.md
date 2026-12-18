@@ -1,6 +1,6 @@
-# 📊 Status Fitur WNR Core 2.0.0
+# 📊 Status Fitur WNR Core 2.1.0
 
-🔧 Versi: `2.0.0` · Diperbarui: 18 Desember 2026
+🔧 Versi: `2.1.0` · Diperbarui: 18 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 ---
@@ -11,12 +11,14 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 |---|---|---|---|
 | GET/POST/PUT/PATCH/DELETE | ✅ | `WnrClient` | timeout & logging bawaan |
 | Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
-| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.0.0` |
+| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.0` |
 | HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
 | Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | clock bisa di-inject untuk test |
 | Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | 5 pemanggil → 1 request (teruji) |
 | Timeout total per call | ✅ | `WnrCoreConfig.callTimeoutSeconds` | 0 = tanpa batas |
 | `close()` / shutdown | ✅ | `WnrClient.close()` | dispatcher + pool + cache |
+| Streaming body (`@Streaming`) | 🟡 | `executeStreaming`, `StreamedResponse` | kode + jalur error teruji; sukses belum diuji server nyata |
+| Konverter JSON yang bisa diganti | ✅ | `WnrConverter`, `GsonConverter` | diuji: konverter kustom benar-benar dipakai |
 
 ## 2. API beranotasi
 
@@ -31,8 +33,9 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | `@Mockable` | ✅ | dipakai `MockEngine` saat mocking aktif |
 | `suspend`, `Flow`, blocking | ✅ | dipilih otomatis dari signature |
 | Pesan error saat parameter tanpa anotasi | ✅ | menyebut anotasi yang harus dipakai |
-| `@Streaming` respons besar | ❌ | gunakan `Downloader` |
-| CallAdapter/ConverterFactory pluggable | ❌ | — |
+| `@Streaming` respons besar | 🟡 | ada (`StreamedResponse`), belum ada test integrasi |
+| Konverter/ConverterFactory pluggable | ✅ | `WnrConverter` (1 konverter global) |
+| CallAdapter berlapis (Rx/Flow/custom) | ❌ | Flow & suspend sudah ada |
 
 ## 3. Hasil & komposisi (`WnrResponse`)
 
@@ -51,7 +54,7 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | Retry backoff eksponensial + jitter | ✅ | 4xx tidak di-retry kecuali 408/429 |
 | Circuit breaker | ✅ | `forceReset()` tersedia |
 | Anti double-submit | ✅ | `AntiDuplicateInterceptor` (opsional) |
-| Retry dari header `Retry-After` | ❌ | kandidat 2.1 |
+| Retry dari header `Retry-After` (detik & tanggal HTTP) | ✅ | diuji parser + perilaku retry |
 | Retry budget global | ❌ | — |
 
 ## 5. File
@@ -118,19 +121,25 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 |---|---|
 | Kotlin 2.1.x, JVM target 17 | ✅ |
 | Version catalog (`gradle/libs.versions.toml`) | ✅ |
-| Maven publish + sources/javadoc jar | ✅ |
+| **SDK modular**: `wnr-annotations` / `wnr-core` / `wnr-tools` | ✅ | kompilasi terpisah 0 error |
+| Gradle Wrapper 8.11.1 (`./gradlew`) | ✅ | jar resmi dari tag Gradle v8.11.1 |
+| Maven publish + sources/javadoc jar | ✅ | `publishToMavenLocal` |
+| Android Studio / IntelliJ IDEA | ✅ | panduan: `docs/INTEGRASI-IDE.md` |
 | Android (API 21+, desugaring) | 🟡 | belum diuji di device pada ronde ini |
 | Kotlin Multiplatform | ❌ |
-| Gradle Wrapper di repo | ❌ |
+| Maven Central (signing + Sonatype) | ❌ | baru JitPack + mavenLocal |
+| JaCoCo coverage | ❌ |
 
 ---
 
 ## Ringkasan angka
 
-- Kelas terkompilasi: **257** (library + test + sample)
-- Unit test: **50 lulus, 0 gagal** (6 kelas)
+- Kelas terkompilasi: **272** (annotations 76 · core 108 · tools 23 · test 58 · sample 7)
+- Unit test: **66 lulus, 0 gagal** (9 kelas)
 - Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
 - Error kompilasi: **0** (baseline sebelum audit: 118)
+- Akses `internal` lintas modul: **0** · kelas duplikat: **0**
 
-Cara memverifikasi sendiri: lihat bagian **Verifikasi** di [`README.md`](README.md) dan
+Cara memverifikasi sendiri: lihat **Verifikasi** di [`README.md`](README.md),
+audit rilis ini di [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md), dan audit besar 1.1.0 di
 [`AUDIT_REPORT.md`](AUDIT_REPORT.md).

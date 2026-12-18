@@ -39,10 +39,12 @@ import com.wnr.annotations.Path
 import com.wnr.annotations.Query
 import com.wnr.annotations.QueryMap
 import com.wnr.annotations.RetryPolicy
+import com.wnr.annotations.Streaming
 import com.wnr.annotations.Url
 import com.wnr.core.JsonParser
 import com.wnr.core.MockEngine
 import com.wnr.core.RetryManager
+import com.wnr.core.StreamedResponse
 import com.wnr.core.WnrCallAdapter
 import com.wnr.core.WnrClient
 import com.wnr.core.WnrCoreConfig
@@ -121,6 +123,8 @@ class WnrInvocationHandler(
             )
         }
 
+        val streaming = function.findAnnotation<Streaming>() != null
+
         val mockBody = if (WnrCoreConfig.enableMocking && spec.mockable) {
             MockEngine.bodyFor(spec.path.ifBlank { "/" }, spec.method)
         } else {
@@ -131,7 +135,7 @@ class WnrInvocationHandler(
             // ---- suspend fun ----
             continuation != null -> {
                 scope.launch {
-                    val typed = executeTyped(request, payloadType, retryManager, mockBody)
+                    val typed = executeTyped(request, payloadType, retryManager, mockBody, streaming)
                     runCatching { continuation.resume(typed) }
                 }
                 COROUTINE_SUSPENDED
@@ -139,11 +143,13 @@ class WnrInvocationHandler(
 
             // ---- fun ...: Flow<...> ----
             rawClass != null && Flow::class.java.isAssignableFrom(rawClass) -> flow {
-                emit(executeTyped(request, payloadType, retryManager, mockBody))
+                emit(executeTyped(request, payloadType, retryManager, mockBody, streaming))
             }
 
             // ---- fun ...: WnrResponse<T> / String (blocking) ----
-            else -> WnrCallAdapter.blockOn { executeTyped(request, payloadType, retryManager, mockBody) }
+            else -> WnrCallAdapter.blockOn {
+                executeTyped(request, payloadType, retryManager, mockBody, streaming)
+            }
         }
     }
 
@@ -151,12 +157,31 @@ class WnrInvocationHandler(
         request: Request,
         payloadType: Type?,
         retryManager: RetryManager?,
-        mockBody: String? = null
+        mockBody: String? = null,
+        streaming: Boolean = false
     ): WnrResponse<Any?> {
+        // ---- mode streaming (@Streaming) ----
+        if (streaming) {
+            if (payloadType != null &&
+                payloadType != StreamedResponse::class.java &&
+                payloadType != Any::class.java
+            ) {
+                return WnrResponse.Error(
+                    -2,
+                    "@Streaming memerlukan WnrResponse<StreamedResponse>, ditemukan ${WnrCallAdapter.readableName(payloadType)}."
+                )
+            }
+            return when (val res = client.executeStreaming(request)) {
+                is WnrResponse.Success -> WnrResponse.Success(res.data)
+                is WnrResponse.Error -> WnrResponse.Error(res.code, res.message, res.throwable, res.retryAfterMs)
+                WnrResponse.Loading -> WnrResponse.Loading
+            }
+        }
+
         if (mockBody != null) {
             val parsed = runCatching {
                 if (payloadType == null || payloadType == String::class.java) mockBody
-                else JsonParser.fromJson(mockBody, payloadType)
+                else WnrCoreConfig.converter.fromJson<Any>(mockBody, payloadType)
             }.getOrElse { mockBody }
             return WnrResponse.Success(parsed)
         }

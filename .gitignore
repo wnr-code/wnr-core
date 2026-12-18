@@ -30,8 +30,8 @@ build/
 .gradle/caches/
 .gradle/wrapper/
 
-# Local Gradle properties
-gradle.properties
+# Catatan: gradle.properties SENGAJA ikut di-commit (butuh jvmargs & parallel).
+# Override pribadi taruh di ~/.gradle/gradle.properties
 *.kts~
 
 # =========================================

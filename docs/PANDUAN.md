@@ -1,4 +1,4 @@
-# 📘 Panduan Lengkap WNR Core 2.0.0
+# 📘 Panduan Lengkap WNR Core 2.1.0
 
 > Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
 > ditulis untuk pengembang yang baru pertama kali melihat library ini.
@@ -40,6 +40,19 @@ WNR Core mengisi lapisan itu dengan:
 - **Kontrak** — interface Kotlin beranotasi (`@GET`, `@POST`, …) yang otomatis jadi implementasi.
 - **Hasil** — `WnrResponse<T>` yang selalu punya tiga kemungkinan jelas: sukses, error, loading.
 - **Alat bantu** — generator model, generator OpenAPI, validator JSON, mock, metrik.
+
+### Struktur SDK (sejak 2.1.0)
+
+```
+wnr-annotations  ←  wnr-core  ←  wnr-tools  ←  sample-app
+```
+
+| Modul | Isi | Catatan |
+|---|---|---|
+| `wnr-annotations` | anotasi `@GET`, `@POST`, `@Query`, `@Part`, `@Streaming`, … | nol dependensi, cocok untuk modul kontrak |
+| `wnr-core` | `WnrClient`, `WnrResponse`, JSON, paginasi, mock, metrik, `Downloader` | dipakai 99% kasus |
+| `wnr-tools` | generator model, OpenAPI, Markdown, CLI | hanya untuk build/dev, jangan masuk APK |
+| `sample-app` | demo | referensi |
 
 Karena itu WNR Core **bukan framework**. Ia tidak mengatur lifecycle aplikasi, tidak memaksa
 DI framework tertentu, dan tidak membawa Android SDK. Semua kelasnya bisa dipakai dari:
@@ -228,6 +241,7 @@ val api = WnrClientBuilder.build<GithubApi>("https://api.github.com")
 | `@Multipart`, `@FormUrlEncoded` | fungsi | mode body |
 | `@RetryPolicy(attempts, delayMs, backoff)` | fungsi | retry khusus fungsi itu |
 | `@Mockable` | fungsi | boleh dijawab `MockEngine` saat mocking aktif |
+| `@Streaming` | fungsi | body dibaca sebagai stream → `WnrResponse<StreamedResponse>` |
 | `@Idempotent` | fungsi | penanda aman diulang (dokumentasi/retry manual) |
 
 Kalau ada parameter tanpa anotasi, library **melempar error yang menjelaskan** anotasi apa yang
@@ -267,6 +281,30 @@ suspend fun upload(
 
 Tipe file dikenali dari ekstensi (`png`, `jpg`, `pdf`, `json`, `mp4`, `zip`, …), sisanya
 `application/octet-stream`.
+
+### Streaming body (file besar / NDJSON)
+
+```kotlin
+interface ExportApi {
+    @Streaming
+    @GET("/export.ndjson")
+    suspend fun export(): WnrResponse<StreamedResponse>
+}
+
+val res = api.export()
+when (res) {
+    is WnrResponse.Success -> res.data.use { stream ->           // WAJIB ditutup
+        stream.inputStream.bufferedReader().forEachLine { line -> proses(line) }
+    }
+    is WnrResponse.Error -> println("Gagal ${res.code}: ${res.message}")
+    WnrResponse.Loading -> Unit
+}
+```
+
+`StreamedResponse` menyediakan `inputStream`, `contentType`, `contentLength`, `header(name)`,
+`readText()`, dan `close()`. Body **tidak** dimuat ke memori, sehingga cocok untuk file
+ratusan MB. Bila tipe kembalian bukan `WnrResponse<StreamedResponse>`, library mengembalikan
+`Error(-2)` dengan penjelasan.
 
 ### Download cepat (callback)
 
@@ -342,6 +380,21 @@ Variasi per fungsi cukup lewat anotasi:
 suspend fun sync(): WnrResponse<SyncResult>
 ```
 
+### Retry-After (menghormati saran server)
+
+```kotlin
+// Otomatis: bila server membalas 429/503 dengan header Retry-After,
+// retry menunggu sesuai saran server (maksimum 60 detik).
+val res = client.get("/rate-limited")
+
+// Manual, bila ingin membaca sendiri:
+val ms = RetryManager.parseRetryAfter("120")                                  // 120_000
+val ms2 = RetryManager.parseRetryAfter("Wed, 21 Oct 2015 07:28:00 GMT")       // selisih ke sekarang
+val ms3 = RetryManager.parseRetryAfter("bukan tanggal")                       // null
+```
+
+Nilai saran server juga tersedia di hasil error: `(res as WnrResponse.Error).retryAfterMs`.
+
 ### Circuit breaker
 
 ```kotlin
@@ -416,6 +469,22 @@ val back = JsonParser.toJson(user)                               // String
 
 Pilihan lain: `KotlinxJsonParser` (butuh plugin `kotlinx-serialization` di modul pemakai).
 Gunakan **satu** parser secara konsisten supaya perilaku `null`/default value tidak berbeda.
+
+### 7.1b Konverter yang bisa diganti (`WnrConverter`) — baru 2.1.0
+
+Parsing respons oleh proxy anotasi memakai `WnrCoreConfig.converter`. Default Gson, bisa diganti:
+
+```kotlin
+object MoshiConverter : WnrConverter {
+    private val moshi = Moshi.Builder().build()
+    override fun <T> fromJson(json: String, type: Type): T = moshi.adapter<T>(type).fromJson(json)!!
+    override fun toJson(value: Any): String = moshi.adapter(value::class.java).toJson(value)
+}
+
+WnrCoreConfig.converter = MoshiConverter
+```
+
+Untuk test, `RecordingConverter` mencatat tipe & JSON yang diproses.
 
 ### 7.2 Validasi respons (`JsonValidator`)
 
@@ -679,7 +748,7 @@ Default sink menulis ke stdout. Contoh output:
 
 | Properti | Default | Arti |
 |---|---|---|
-| `VERSION` | `"2.0.0"` | versi library (read-only) |
+| `VERSION` | `"2.1.0"` | versi library (read-only) |
 | `enableLogging` | `false` | log semua request/response |
 | `debugMode` | `false` | log tambahan (rate limit, dsb.) |
 | `maxRetryCount` | `3` | retry default |
@@ -688,7 +757,8 @@ Default sink menulis ke stdout. Contoh output:
 | `downloadTimeoutSeconds` | `60` | timeout baca body |
 | `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
 | `defaultHeaders` | `{}` | header untuk semua request |
-| `userAgent` | `wnr-core/2.0.0` | User-Agent default |
+| `userAgent` | `wnr-core/2.1.0` | User-Agent default |
+| `converter` | `GsonConverter` | SPI parsing JSON ⇄ objek |
 | `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
 | `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |
 | `retryOnlyTransientErrors` | `true` | hanya retry error sementara |
@@ -823,22 +893,23 @@ Aturan praktis:
 
 ## 16. Batasan & roadmap
 
+**Sudah tersedia sejak 2.1.0:** Gradle Wrapper, SDK modular 3 lapis, `@Streaming`
+(`StreamedResponse`), retry berbasis `Retry-After`, dan konverter JSON yang bisa diganti.
+
 **Belum ada (jujur):**
 
 - Dukungan Kotlin Multiplatform (saat ini JVM/Android saja).
-- `@Streaming` untuk respons body besar (gunakan `Downloader` sebagai gantinya).
-- CallAdapter / ConverterFactory yang bisa di-plug.
-- Retry otomatis berbasis header `Retry-After` (masih manual).
-- Publikasi ke Maven Central (saat ini JitPack).
-- Gradle Wrapper di repo.
+- CallAdapter berlapis (RxJava/custom) — `suspend`, `Flow`, dan blocking sudah ada.
+- Publikasi ke Maven Central (saat ini JitPack + `publishToMavenLocal`).
+- JaCoCo coverage report.
+- Test integrasi untuk `@Streaming` sukses & `Retry-After` terhadap server nyata.
 
-**Kandidat berikutnya (2.1+):**
+**Kandidat berikutnya (2.2+):**
 
-- `Retry-After` + retry budget.
 - Structured log sink (JSON) untuk dikirim ke server log.
-- `@Streaming` + `@CacheControl`.
+- `@CacheControl` per fungsi.
 - Dukungan KMP (expect/actual untuk engine).
-- Plugin Gradle untuk generate model saat build.
+- Plugin Gradle untuk generate model/OpenAPI saat build.
 
 ---
 

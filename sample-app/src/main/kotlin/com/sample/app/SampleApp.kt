@@ -25,6 +25,8 @@ import com.wnr.core.JsonValidator
 import com.wnr.core.MockEngine
 import com.wnr.core.Page
 import com.wnr.core.Pager
+import com.wnr.core.RecordingConverter
+import com.wnr.core.RetryManager
 import com.wnr.core.WnrCoreConfig
 import com.wnr.core.WnrBanner
 import com.wnr.core.WnrMetrics
@@ -83,6 +85,7 @@ object SampleApp {
         demoMockEngine()
         demoOpenApi()
         demoMetrics()
+        demoResilience()
 
         val baseUrl = args.firstOrNull()
         if (baseUrl != null) {
@@ -145,7 +148,7 @@ object SampleApp {
             "breakerThreshold=${WnrCoreConfig.circuitBreakerThreshold}, timeout=${WnrCoreConfig.connectTimeoutSeconds}s")
     }
 
-    /** Ambil nilai JSON tanpa membuat model (fitur 2.0.0). */
+    /** Ambil nilai JSON tanpa membuat model (fitur 2.0.0+). */
     private fun demoJsonQuery() {
         section("5. JsonQuery: ambil nilai tanpa model")
         println("id      → ${JsonQuery.int(sampleJson, "id")}")
@@ -154,7 +157,7 @@ object SampleApp {
         println("ada?    → ${JsonQuery.exists(sampleJson, "tidak_ada")}")
     }
 
-    /** Paginasi otomatis (fitur 2.0.0). */
+    /** Paginasi otomatis (fitur 2.0.0+). */
     private fun demoPagination() {
         section("6. Pager: kumpulkan semua halaman")
         val pager = Pager<Int>(pageSize = 3) { page, size ->
@@ -170,7 +173,7 @@ object SampleApp {
         println("total item: ${semua.size} → $semua")
     }
 
-    /** Mock engine: aplikasi jalan tanpa backend (fitur 2.0.0). */
+    /** Mock engine: aplikasi jalan tanpa backend (fitur 2.0.0+). */
     private fun demoMockEngine() {
         section("7. MockEngine: response palsu tanpa jaringan")
         MockEngine.reset()
@@ -180,7 +183,7 @@ object SampleApp {
         MockEngine.reset()
     }
 
-    /** OpenAPI 3 dari interface beranotasi (fitur 2.0.0). */
+    /** OpenAPI 3 dari interface beranotasi (fitur 2.0.0+). */
     private fun demoOpenApi() {
         section("8. OpenAPI generator")
         val spec = OpenApiGenerator.generate(
@@ -195,7 +198,7 @@ object SampleApp {
         println(spec.take(220) + " ...")
     }
 
-    /** Metrik runtime (fitur 2.0.0). */
+    /** Metrik runtime (fitur 2.0.0+). */
     private fun demoMetrics() {
         section("9. Metrik runtime")
         WnrMetrics.enabled = true
@@ -206,9 +209,24 @@ object SampleApp {
         WnrMetrics.reset()
     }
 
+    /** Retry-After + konverter kustom (fitur 2.1.0). */
+    private fun demoResilience() {
+        section("10. Retry-After & konverter kustom")
+
+        println("Retry-After \"120\"          → ${RetryManager.parseRetryAfter("120")} ms")
+        println("Retry-After tanggal lampau → ${RetryManager.parseRetryAfter("Thu, 01 Jan 2020 00:00:00 GMT")} ms")
+        println("Retry-After tidak valid    → ${RetryManager.parseRetryAfter("besok")}")
+
+        println("konverter aktif            → ${WnrCoreConfig.converter::class.simpleName}")
+        val asli = WnrCoreConfig.converter
+        WnrCoreConfig.converter = RecordingConverter(asli)
+        println("konverter pengganti       → ${WnrCoreConfig.converter::class.simpleName}")
+        WnrCoreConfig.converter = asli
+    }
+
     /** Panggilan HTTP sungguhan lewat proxy anotasi. */
     private fun demoRealRequest(baseUrl: String) {
-        section("10. Request HTTP sungguhan ke $baseUrl")
+        section("11. Request HTTP sungguhan ke $baseUrl")
         WnrCoreConfig.enableLogging = false
 
         val service = WnrClientBuilder.build<UserService>(baseUrl)

@@ -14,23 +14,26 @@ java {
     withJavadocJar()
 }
 
+// Target bytecode: default 17, turunkan ke 11 untuk Android lama via -PwnrTargetJvm=11
+val wnrTargetJvm: Int = (findProperty("wnrTargetJvm") as String?)?.toIntOrNull() ?: 17
+
 kotlin {
     compilerOptions {
-        // Bisa diturunkan ke JVM_11 lewat -PwnrTargetJvm=11 untuk Android lama.
-        val target = (findProperty("wnrTargetJvm") as String?)?.toInt() ?: 17
         jvmTarget.set(
-            when (target) {
+            when (wnrTargetJvm) {
                 11 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
                 17 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
                 21 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
                 else -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
             }
         )
-        freeCompilerArgs.add("-Xjvm-default=all")
     }
 }
 
 dependencies {
+    // ==== Modul internal SDK ====
+    api(project(":wnr-annotations"))
+
     // ==== API publik (muncul di signature library) ====
     api(libs.okhttp)
     api(libs.gson)
@@ -44,6 +47,11 @@ dependencies {
     testImplementation(libs.bundles.testing)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// Javadoc tidak wajib sukses penuh pada modul Kotlin-only (jangan gagalkan build).
+tasks.withType<Javadoc>().configureEach {
+    isFailOnError = false
 }
 
 tasks.withType<Test>().configureEach {

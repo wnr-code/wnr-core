@@ -1,5 +1,5 @@
 // =====================================================================
-// Root build file — wnr-core 2.0.0
+// Root build file — wnr-core 2.1.0
 //
 // Toolchain: Kotlin 2.1.x (JVM), Java 17.
 // Versi dependency diatur di gradle/libs.versions.toml.
@@ -11,7 +11,7 @@ plugins {
 
 allprojects {
     group = "com.wnr"
-    version = "2.0.0"
+    version = "2.1.0"
 
     repositories {
         mavenCentral()

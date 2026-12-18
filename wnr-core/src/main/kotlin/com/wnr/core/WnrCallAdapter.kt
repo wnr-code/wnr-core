@@ -80,13 +80,13 @@ object WnrCallAdapter {
                     WnrResponse.Success(result.data)
                 } else {
                     try {
-                        WnrResponse.Success(JsonParser.fromJson(result.data, payloadType))
+                        WnrResponse.Success(WnrCoreConfig.converter.fromJson<Any>(result.data, payloadType))
                     } catch (e: Exception) {
                         WnrResponse.Error(-2, "Gagal mem-parse response ke ${readableName(payloadType)}", e)
                     }
                 }
             }
-            is WnrResponse.Error -> WnrResponse.Error(result.code, result.message, result.throwable)
+            is WnrResponse.Error -> WnrResponse.Error(result.code, result.message, result.throwable, result.retryAfterMs)
             WnrResponse.Loading -> WnrResponse.Loading
         }
     }
