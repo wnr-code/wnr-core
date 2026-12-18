@@ -1,7 +1,7 @@
 /**
  * Nama File    : DownloadListener.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Callback lifecycle download. Satu-satunya deklarasi DownloadListener di library

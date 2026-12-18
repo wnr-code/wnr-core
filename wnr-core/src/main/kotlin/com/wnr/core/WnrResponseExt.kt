@@ -2,7 +2,7 @@
  * Nama File    : WnrResponseExt.kt
  * Versi        : v1.0.0-InfinityEdition
  * Dibuat Pada  : 08 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
@@ -15,7 +15,7 @@
  * ⚙️ Digunakan di: API Client, Testing, Parsing, UI Binding
  *
  * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
- * Situs Utama  : https://wnr.app
+ * Situs Utama  : https://github.com/wnr-code
  */
 
  package com.wnr.core

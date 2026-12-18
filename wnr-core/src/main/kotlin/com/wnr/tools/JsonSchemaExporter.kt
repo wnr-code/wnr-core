@@ -1,7 +1,7 @@
 /**
  * Nama File    : JsonSchemaExporter.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Konversi contoh JSON menjadi schema OpenAPI 3.0 (components.schemas).

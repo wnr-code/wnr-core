@@ -1,7 +1,7 @@
 /**
  * Nama File    : WnrCallAdapter.kt
  * Versi        : v3.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Utilitas untuk menyesuaikan hasil HTTP dengan tipe kembalian method interface:

@@ -1,43 +1,56 @@
 plugins {
-    kotlin("jvm")
+    alias(libs.plugins.kotlin.jvm)
     `java-library`
     `maven-publish`
 }
 
-description = "WNR Core — HTTP client, JSON toolkit, dan generator model untuk Kotlin/Android"
+description = "WNR Core — HTTP client, JSON toolkit, dan generator model/OpenAPI untuk Kotlin & Android"
 
 java {
     toolchain {
         languageVersion.set(JavaLanguageVersion.of(17))
     }
     withSourcesJar()
+    withJavadocJar()
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        // Bisa diturunkan ke JVM_11 lewat -PwnrTargetJvm=11 untuk Android lama.
+        val target = (findProperty("wnrTargetJvm") as String?)?.toInt() ?: 17
+        jvmTarget.set(
+            when (target) {
+                11 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+                17 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+                21 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+                else -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+            }
+        )
+        freeCompilerArgs.add("-Xjvm-default=all")
     }
 }
 
 dependencies {
-    // API publik (dipakai di signature library)
-    api("com.squareup.okhttp3:okhttp:4.12.0")
-    api("com.google.code.gson:gson:2.11.0")
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    // ==== API publik (muncul di signature library) ====
+    api(libs.okhttp)
+    api(libs.gson)
+    api(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.serialization.json)
 
-    // Refleksi dipakai proxy anotasi, validator, dan scanner AI
-    implementation(kotlin("reflect"))
+    // ==== Implementasi internal ====
+    implementation(libs.kotlin.reflect)
 
-    testImplementation(kotlin("test"))
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // ==== Testing ====
+    testImplementation(libs.bundles.testing)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.withType<Test>().configureEach {
     useJUnit()
     testLogging {
         events("passed", "skipped", "failed")
+        showStandardStreams = true
     }
 }
 
@@ -47,13 +60,23 @@ publishing {
             from(components["java"])
             pom {
                 name.set("wnr-core")
-                description.set("HTTP core, JSON toolkit, dan model generator untuk Kotlin/Android")
+                description.set("HTTP core, JSON toolkit, model & OpenAPI generator untuk Kotlin/Android")
                 url.set("https://github.com/wnr-code/wnr-core")
                 licenses {
                     license {
                         name.set("MIT")
                         url.set("https://opensource.org/licenses/MIT")
                     }
+                }
+                developers {
+                    developer {
+                        id.set("wnr-code")
+                        url.set("https://github.com/wnr-code")
+                    }
+                }
+                scm {
+                    url.set("https://github.com/wnr-code/wnr-core")
+                    connection.set("scm:git:https://github.com/wnr-code/wnr-core.git")
                 }
             }
         }

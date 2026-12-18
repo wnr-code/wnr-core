@@ -254,3 +254,21 @@ termasuk nested (`Address`, `Geo`), `List<Friend>`, `@SerializedName("user_name"
 `WnrCallAdapter`, `WnrResponseExt`, `WnrClientBuilder`, `WnrInvocationHandler`,
 `ModelGeneratorTools`, `AutoModelGenerator`, `RecursiveModelGenerator`, `JsonSchemaExporter`,
 `ValidationLogger`, `AiEnhancedProcessor`, `WnrLogReader`, `WnrModelGenCli`, `README.md`, `FEATURES.md`.
+
+---
+
+## Lampiran — tindak lanjut 2.0.0 (18 Desember 2026)
+
+Audit di atas adalah kondisi **1.1.0**. Setelah itu dikerjakan rilis **2.0.0**:
+
+| Area | Perubahan |
+|---|---|
+| URL | seluruh URL domain lama (44 kemunculan, 31 file) diganti `https://github.com/wnr-code` |
+| Toolchain | Kotlin 1.9.24 → 2.1.0, jvmTarget 11 → 17, version catalog baru |
+| Fitur baru | multipart, `@QueryMap/@FieldMap/@HeaderMap/@Url`, `JsonQuery`, `Pager`, `RequestCoalescer`, `TokenBucket`, `MockEngine`, `WnrMetrics`, `Downloader`, `JsonSchemaExporter`, `OpenApiGenerator` |
+| Bug yang ditemukan saat mengerjakan 2.0.0 | query memakai `+` untuk spasi (sekarang `%20`); p95 metrik salah pada sampel kecil; `@Part` diam-diam mengabaikan nilai; `MockEngine` belum pernah ada |
+| Test | 35 → **50 lulus, 0 gagal**; kode terkompilasi 256 kelas, 0 error |
+
+Catatan jujur yang tetap berlaku: `WnrClientTest` (MockWebServer) belum pernah **dijalankan**
+(ditulis & ikut dikompilasi), belum ada Gradle Wrapper, belum ada coverage report, dan
+library belum mendukung Kotlin Multiplatform.

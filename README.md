@@ -1,116 +1,116 @@
-# 🧠 WNR Core Library
+# 🧠 WNR Core 2.0.0
 
-> HTTP client, JSON toolkit, dan generator model untuk Kotlin/Android — ringan, tanpa Android SDK.
+> Toolkit Kotlin serba-bisa untuk aplikasi modern: HTTP client, API beranotasi gaya Retrofit,
+> toolkit JSON, generator model **dan** OpenAPI, plus retry / circuit breaker / mock / metrik —
+> semuanya dalam satu library tanpa Android SDK.
 
-[![Kotlin](https://img.shields.io/badge/kotlin-1.9.24-orange?style=flat-square)](https://kotlinlang.org)
-[![Platform](https://img.shields.io/badge/platform-JVM%2011%2B%20%7C%20Android%20API%2021%2B-blue?style=flat-square)](#)
+[![Kotlin](https://img.shields.io/badge/kotlin-2.1.x-orange?style=flat-square)](https://kotlinlang.org)
+[![JVM](https://img.shields.io/badge/JVM-17%2B-blue?style=flat-square)](#-kompatibilitas)
+[![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-kompatibilitas)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-35%20unit%20%2B%208%20integrasi-brightgreen?style=flat-square)](#-build--test)
+[![Tests](https://img.shields.io/badge/tests-49%20lulus-brightgreen?style=flat-square)](#-verifikasi)
 
-WNR Core adalah library backend Kotlin yang menyatukan kebutuhan sehari-hari aplikasi modern:
-HTTP client berbasis OkHttp, interface API bergaya Retrofit dengan anotasi, parsing JSON
-(Gson **atau** kotlinx.serialization), generator `data class` dari JSON, validasi JSON,
-serta retry / circuit breaker / anti-duplicate request siap pakai.
-
-> **Status build:** proyek ini sebelumnya **tidak bisa di-build sama sekali** (build file hilang,
-> 118 error kompilasi). Lihat [`AUDIT_REPORT.md`](AUDIT_REPORT.md) untuk hasil audit & perbaikan.
+**Repo:** <https://github.com/wnr-code/wnr-core>
+**Panduan lengkap (Bahasa Indonesia):** [`docs/PANDUAN.md`](docs/PANDUAN.md)
+**Riwayat versi:** [`CHANGELOG.md`](CHANGELOG.md) · **Audit & perbaikan:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) · **Status fitur:** [`FEATURES.md`](FEATURES.md)
 
 ---
 
-## 🚀 Fitur yang benar-benar berfungsi
+## Daftar isi
 
-| Fitur | Kelas / API | Catatan |
+1. [Apa itu WNR Core?](#-apa-itu-wnr-core)
+2. [Bisa dipakai untuk apa saja?](#-bisa-dipakai-untuk-apa-saja)
+3. [Pasang](#-pasang)
+4. [Mulai cepat](#-mulai-cepat)
+5. [Fitur 2.0.0 (baru)](#-fitur-200-baru)
+6. [Peta modul & kelas](#-peta-modul--kelas)
+7. [Kompatibilitas](#-kompatibilitas)
+8. [Migrasi dari 1.x ke 2.0](#-migrasi-dari-1x-ke-20)
+9. [Verifikasi](#-verifikasi)
+10. [Batasan yang jujur](#-batasan-yang-jujur)
+
+---
+
+## 🎯 Apa itu WNR Core?
+
+WNR Core adalah **library inti (core library) untuk aplikasi Kotlin/Android** yang biasanya
+harus Anda rakit sendiri dari 5–8 library berbeda:
+
+| Kebutuhan sehari-hari | Biasanya pakai | Di WNR Core |
 |---|---|---|
-| HTTP client (GET/POST/PUT/PATCH/DELETE) | `WnrClient` | timeout, logging, retry, circuit breaker |
-| Interface API beranotasi (Retrofit-style) | `WnrClientBuilder`, `WnrInvocationHandler` | `suspend`, blocking, dan `Flow` |
-| Anotasi HTTP | `@GET @POST @PUT @DELETE @PATCH @Query @Path @Header @Headers @Body @Field @FormUrlEncoded @RetryPolicy` | lihat batasan di bawah |
-| Wrapper hasil | `WnrResponse<T>` | `Success` / `Error` / `Loading`, `map`, `fold`, `parse` |
-| Upload & download dengan progress | `WnrClient.uploadFile`, `WnrClient.download`, `DownloadHelper` | listener progress + cancel |
-| Parser JSON (Gson) | `JsonParser` | model, `List<T>`, `Map`, round-trip |
-| Parser JSON (kotlinx.serialization) | `KotlinxJsonParser` | butuh plugin serialization di modul pemakai |
-| Validasi JSON ↔ model | `JsonValidator` | cek field wajib, nullable, dan tipe primitif |
-| JSON Schema / OpenAPI | `JsonSchemaExporter` | output `openapi: 3.0.3` |
-| Generator `data class` dari JSON | `AutoModelGenerator`, `ModelGeneratorTools`, `RecursiveModelGenerator` | nested, list, keyword escape, `@SerializedName` |
-| Retry dengan backoff + jitter | `RetryManager` | 4xx tidak di-retry (kecuali 408/429) |
-| Circuit breaker | `CircuitBreaker` | thread-safe, cooldown otomatis |
-| Anti double-submit | `AntiDuplicateInterceptor` | berbasis jendela waktu |
-| Auth token | `TokenAuthInterceptor` | `Authorization: Bearer ...` |
-| CLI | `WnrModelGenCli`, `WnrLogReader`, `AutoModelGenerator.main` | tanpa dependensi tambahan |
+| Request HTTP + retry + timeout | OkHttp + Retrofit + interceptor manual | `WnrClient` + `RetryManager` |
+| Interface API yang rapi | Retrofit | `WnrClientBuilder` (dynamic proxy, cukup interface + anotasi) |
+| Parsing JSON ke model | Gson / Moshi / kotlinx.serialization | `JsonParser` **dan** `KotlinxJsonParser` |
+| Membuat data class dari JSON | manual / plugin | `AutoModelGenerator`, `ModelGeneratorTools` |
+| Validasi response rusak | manual | `JsonValidator` |
+| Dokumentasi API | manual / Swagger | `OpenApiGenerator` (JSON + Markdown dari interface) |
+| Testing tanpa backend | MockWebServer | `MockEngine` bawaan |
+| Menjaga server dari spam request | library tambahan | `TokenBucket` + `RateLimitInterceptor` |
+| Observability | Micrometer/OpenTelemetry | `WnrMetrics` (ringan, tanpa dependensi) |
+
+Intinya: **satu dependensi, banyak kemampuan**, dengan gaya pemakaian Kotlin yang idiomatis
+(`suspend`, `Flow`, `sealed class`, DSL builder).
 
 ---
 
-## 🧱 Struktur Modul
+## 💡 Bisa dipakai untuk apa saja?
 
-```
-wnr-core/
-├── wnr-core/                 # library (JVM 11, kompatibel Android API 21+)
-│   └── src/main/kotlin/com/wnr/
-│       ├── annotations/      # semua anotasi
-│       ├── builder/          # WnrClientBuilder, WnrInvocationHandler, WnrServiceGenerator
-│       ├── core/             # client, request, response, JSON, retry, breaker, interceptor
-│       └── tools/            # generator model, CLI, JSON schema, scanner AI
-│   └── src/test/kotlin/      # unit + integrasi (MockWebServer)
-└── sample-app/               # contoh aplikasi JVM yang bisa langsung dijalankan
-```
+Penjelasan rinci ada di [`docs/PANDUAN.md`](docs/PANDUAN.md). Ringkasnya:
+
+1. **Aplikasi Android** — lapisan network bersih (MVVM/MVI), state UI lewat `WnrResponse`,
+   load-more lewat `Pager`, gambar/file lewat `Downloader` (resume + SHA-256).
+2. **Backend Kotlin (Ktor/Spring)** — HTTP client untuk memanggil API pihak ketiga dengan
+   retry, circuit breaker, rate limit, dan metrik.
+3. **CLI & tooling developer** — generator model dari contoh JSON, generator OpenAPI,
+   pembaca log, semua bisa dijalankan dari command line.
+4. **SDK / library publik** — bungkus REST API menjadi SDK Kotlin yang enak dipakai
+   (interface + anotasi + tipe hasil yang aman).
+5. **Data pipeline / ETL kecil** — ambil halaman demi halaman (`Pager`), ekstrak field
+   tanpa model (`JsonQuery`), validasi (`JsonValidator`), tulis ke file.
+6. **Testing & demo** — `MockEngine` membuat aplikasi bisa jalan tanpa backend; UI bisa
+   di-screenshot dengan data palsu yang deterministik.
+7. **Dokumentasi otomatis** — `OpenApiGenerator` mengubah kode menjadi spesifikasi
+   OpenAPI 3.0.3 + tabel Markdown untuk README.
 
 ---
 
-## 🔧 Instalasi
+## 📦 Pasang
 
-### Gradle (JitPack)
+### JitPack (paling cepat)
 
 ```kotlin
 // settings.gradle.kts
 dependencyResolutionManagement {
     repositories {
-        maven("https://jitpack.io")
         mavenCentral()
+        maven("https://jitpack.io")
     }
 }
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:1.1.0")
+    implementation("com.github.wnr-code:wnr-core:2.0.0")
 }
 ```
 
-### Sebagai project module
+### Build dari source
 
-```kotlin
-// settings.gradle.kts
-include(":wnr-core")
-// lalu
-dependencies { implementation(project(":wnr-core")) }
+```bash
+git clone https://github.com/wnr-code/wnr-core.git
+cd wnr-core
+./gradlew :wnr-core:build        # (butuh Gradle 8.x + JDK 17)
+./gradlew :sample-app:run        # demo lengkap tanpa jaringan
 ```
 
-### Kebutuhan minimum
-- JDK 17 untuk build (bytecode target Java 11)
-- Android `minSdk 21` (persyaratan OkHttp 4)
-- Tidak butuh Android SDK untuk modul `wnr-core` (tidak ada `android.*` sama sekali)
+> **Catatan:** repo ini belum menyertakan Gradle Wrapper (`gradlew`). Pakai Gradle 8.5+ yang
+> sudah terpasang, atau jalankan `gradle wrapper` sekali di mesin Anda. Semua source sudah
+> diverifikasi bisa dikompilasi tanpa Gradle (lihat [Verifikasi](#-verifikasi)).
 
 ---
 
-## ✨ Contoh Pemakaian
+## 🚀 Mulai cepat
 
-### 1. Interface API beranotasi (suspend)
-
-```kotlin
-interface UserService {
-    @GET("/users")
-    suspend fun getUsers(@Query("page") page: Int): WnrResponse<List<User>>
-
-    @POST("/login")
-    suspend fun login(@Body body: LoginRequest): WnrResponse<Token>
-
-    @GET("/users/{id}")
-    suspend fun getUser(@Path("id") id: Int): WnrResponse<User>
-}
-
-val api = WnrClientBuilder.build<UserService>("https://api.example.com")
-val result = api.getUsers(1)          // WnrResponse<List<User>> — sudah diparse otomatis
-```
-
-### 2. Client langsung
+### 1) Request biasa
 
 ```kotlin
 val client = WnrClient.Builder()
@@ -118,95 +118,176 @@ val client = WnrClient.Builder()
     .enableLogging(true)
     .build()
 
-val raw: WnrResponse<String> = client.get("/health")
-val user = raw.parse<User>()          // WnrResponse<User>
+val res: WnrResponse<String> = client.get("/users", mapOf("page" to "1"))
 
-client.post("/users", """{"name":"Ani"}""")
-```
-
-### 3. JSON ➜ data class
-
-```kotlin
-val kode: String = AutoModelGenerator.generateModel(json, "UserPayload", "com.example.model")
-println(kode)
-// data class UserPayload(
-//     val id: Int,
-//     @SerializedName("user_name") val userName: String,
-//     val address: Address,
-//     ...
-// )
-```
-
-### 4. Validasi
-
-```kotlin
-if (!JsonValidator.isValidModel<User>(json)) {
-    JsonValidator.validateWithReport<User>(json).forEach(::println)
-    // ❌ root.id: field wajib tidak ada di JSON
-    // ❌ root.email: null padahal tidak nullable
+when (res) {
+    is WnrResponse.Success -> println(res.data)
+    is WnrResponse.Error   -> println("Gagal ${res.code}: ${res.message}")
+    WnrResponse.Loading    -> println("loading…")
 }
 ```
 
-### 5. Konfigurasi global
+### 2) Interface beranotasi (gaya Retrofit)
 
 ```kotlin
-WnrCoreConfig.apply {
-    enableLogging = false            // default aman untuk produksi
-    maxRetryCount = 3
-    retryOnlyTransientErrors = true  // 4xx tidak di-retry
-    circuitBreakerThreshold = 5
-    connectTimeoutSeconds = 20
-    uploadTimeoutSeconds = 60
-    duplicateWindowMs = 1_500        // jendela anti double-submit
+interface UserApi {
+    @GET("/users/{id}")
+    suspend fun getUser(@Path("id") id: Long): WnrResponse<User>
+
+    @GET("/users")
+    suspend fun list(@Query("page") page: Int, @QueryMap extra: Map<String, String>): WnrResponse<List<User>>
+
+    @POST("/users")
+    suspend fun create(@Body user: User): WnrResponse<User>
+
+    @Multipart
+    @POST("/avatar")
+    suspend fun upload(@Part("file") file: File): WnrResponse<String>
 }
+
+val api = WnrClientBuilder.build<UserApi>("https://api.example.com")
+val user = api.getUser(7)       // suspend, sudah diparse otomatis
+```
+
+### 3) JSON ➜ model & dokumentasi
+
+```kotlin
+val files = ModelGeneratorTools.generate(sampleJson, ModelGeneratorTools.Options(rootName = "User"))
+files.forEach { (nama, isi) -> println("// $nama\n$isi") }
+
+val openApiJson = OpenApiGenerator.generate(listOf(UserApi::class.java))
+```
+
+### 4) Testing tanpa backend
+
+```kotlin
+WnrCoreConfig.enableMocking = true
+MockEngine.json("/users/1", """{"id":1,"name":"Ani"}""")
+
+val user = api.getUser(1)   // tidak menyentuh jaringan
 ```
 
 ---
 
-## 🧪 Build & Test
+## ✨ Fitur 2.0.0 (baru)
 
-```bash
-# sekali saja, untuk membuat Gradle wrapper (tidak di-commit ke repo)
-gradle wrapper --gradle-version 8.7
+| Fitur | Kelas | Kegunaan |
+|---|---|---|
+| Upload multipart | `@Multipart`, `@Part` | kirim file/byte/JSON sebagai form-data |
+| Parameter massal | `@QueryMap`, `@FieldMap`, `@HeaderMap`, `@Url` | query/header dinamis tanpa banyak parameter |
+| Ambil JSON tanpa model | `JsonQuery` | `JsonQuery.int(json, "data.items[0].id")` |
+| Paginasi otomatis | `Pager`, `Page` | `pages()` (Flow) dan `all()` |
+| Gabung request identik | `RequestCoalescer`, `WnrClient.getCoalesced()` | 10 pemanggil bersamaan → 1 request |
+| Batas laju request | `TokenBucket`, `RateLimitInterceptor`, `Builder.rateLimit()` | lindungi server & kuota API |
+| Mesin mock | `MockEngine`, `@Mockable` | demo, screenshot test, QA manual |
+| Metrik runtime | `WnrMetrics` | total/sukses/gagal/retry, avg & p95, per-endpoint |
+| Download serius | `Downloader` | resume (HTTP Range), SHA-256, progress |
+| HTTP cache | `Builder.cache(dir, maxBytes)` | respons GET tersimpan di disk |
+| Helper respons | `map`, `flatMap`, `recover`, `zip`, `getOrElse`, `toResult` | komposisi hasil tanpa `when` berulang |
+| Generator OpenAPI | `OpenApiGenerator` | OpenAPI 3.0.3 (JSON) + Markdown dari interface |
+| Model generator lebih pintar | `JsonSampleMerger` | array dengan bentuk berbeda → satu class union, field hilang jadi nullable |
+| Build modern | version catalog, Kotlin 2.1, JVM 17 | mudah di-update, tidak ada versi tersebar |
 
-./gradlew :wnr-core:test      # unit + integrasi (MockWebServer)
-./gradlew :sample-app:run     # demo: generator model, validator, WnrResponse
-./gradlew build               # build + test semua modul
+---
+
+## 🗺 Peta modul & kelas
+
 ```
+com.wnr.core
+├── WnrClient                HTTP client + cache + mock + metrik + coalescing
+├── WnrRequest / WnrResponse / WnrResponseExt / WnrResponseFunctionalExt
+├── RetryManager             backoff eksponensial + jitter
+├── CircuitBreaker           putus sirkuit saat server terus gagal
+├── TokenBucket / RateLimitInterceptor
+├── RequestCoalescer         gabung request identik
+├── Pager / Page             paginasi
+├── JsonQuery                akses JSON via path
+├── MockEngine               response palsu
+├── WnrMetrics               metrik runtime
+├── Downloader               download resume + checksum
+├── JsonParser / KotlinxJsonParser / JsonValidator / JsonSchemaExporter
+├── Logger / WnrCoreConfig / WnrBanner
+└── interceptor (auth token, anti-duplicate, fingerprint, progress)
 
-Demo HTTP sungguhan:
+com.wnr.builder
+├── WnrClientBuilder         bangun implementasi interface dari anotasi
+├── WnrInvocationHandler     mesin proxy (suspend / blocking / Flow)
+└── WnrServiceGenerator
 
-```bash
-./gradlew :sample-app:run --args="https://httpbin.org"
-```
+com.wnr.annotations          @GET @POST @PUT @DELETE @PATCH @Query @QueryMap @Path
+                             @Header @HeaderMap @Body @Field @FieldMap @Multipart @Part
+                             @Url @FormUrlEncoded @Headers @RetryPolicy @Mockable @Idempotent
 
-CLI:
-
-```bash
-./gradlew :wnr-core:installDist   # atau jalankan lewat IDE
-java -cp ... com.wnr.tools.WnrModelGenCli -i input.json -o output-model -r UserModel
-java -cp ... com.wnr.tools.WnrLogReader ~/wnr_debug_log.txt error
+com.wnr.tools                ModelGeneratorTools, AutoModelGenerator, RecursiveModelGenerator,
+                             OpenApiGenerator, AutoMarkdownDocGenerator, WnrModelGenCli, WnrLogReader
 ```
 
 ---
 
-## ⚠️ Batasan yang perlu diketahui
+## 🧩 Kompatibilitas
 
-Sengaja ditulis apa adanya (sebelumnya beberapa klaim di README tidak sesuai kode):
+| Komponen | Versi |
+|---|---|
+| Kotlin | 2.1.x (dikompilasi & diuji dengan 2.5.0 juga) |
+| JVM target | 17 (bisa diturunkan: `-PwnrTargetJvm=11`) |
+| Java toolchain | 17+ |
+| OkHttp | 4.12.0 (API stabil; 5.x bisa dipakai dengan mengganti versi di `gradle/libs.versions.toml`) |
+| Gson | 2.11.0 |
+| kotlinx-coroutines | 1.9.0 |
+| kotlinx-serialization | 1.7.3 (opsional, hanya bila memakai `KotlinxJsonParser`) |
+| Android | API 21+ dengan core library desugaring (Java 8+ API) |
+| Gradle | 8.5+ (version catalog) |
 
-- **Bukan KMP.** Library ini JVM/Android. `java.io`, `javax.crypto`, dan OkHttp adalah JVM-only.
-- **`@Multipart` / `@Part` belum diimplementasikan** — memanggilnya melempar pesan yang jelas.
-  Untuk upload file gunakan `WnrClient.uploadFile()`.
-- **`@Mockable` / `WnrCoreConfig.enableMocking` belum berfungsi** (flag ada, engine mock belum ada).
-- **`kotlinx.serialization`**: modul pemakai perlu plugin `kotlin("plugin.serialization")`
-  agar `KotlinxJsonParser` bisa mem-parse class `@Serializable` milik Anda.
-- **Tidak ada Gradle wrapper** di repo (jar wrapper tidak bisa dibuat tanpa jaringan); jalankan
-  `gradle wrapper` sekali, atau buka project ini di Android Studio/IntelliJ.
-- **Android logging**: `Logger` menulis ke stdout. Untuk Logcat, arahkan sink:
-  `Logger.setSink { level, msg -> Log.println(if (level == "E") Log.ERROR else Log.DEBUG, "WNR", msg) }`
+Versi dependency **hanya** didefinisikan di [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+
+---
+
+## 🔁 Migrasi dari 1.x ke 2.0
+
+| 1.x | 2.0 | Keterangan |
+|---|---|---|
+| `res.getThrowable()` | `res.throwableOrNull()` | menghindari bentrok dengan getter `throwable` |
+| `WnrResponse.map {}` (extension) | `res.map {}` (member) | tetap kompatibel, perilaku sama |
+| `enableMocking` (belum berfungsi) | `enableMocking` + `MockEngine` | sekarang benar-benar bekerja |
+| `jvmTarget = 11` | `jvmTarget = 17` | turunkan dengan `-PwnrTargetJvm=11` |
+| `@Part` tanpa mesin multipart | `@Multipart` + `@Part` | lihat `PANDUAN.md` |
+| Versi tersebar di build file | `gradle/libs.versions.toml` | ubah satu tempat |
+| — | `WnrCoreConfig.VERSION` | versi bisa dibaca saat runtime |
+
+Breaking change yang perlu dicek: `WnrResponse.recover()` sekarang mengembalikan `WnrResponse<T>`
+(bukan `T`), dan `WnrResponse.Loading` tetap `object` (bukan `data class`).
+
+---
+
+## ✅ Verifikasi
+
+Bukti yang bisa Anda ulang sendiri (lihat `AUDIT_REPORT.md` untuk detail):
+
+- **Kompilasi:** seluruh source (library + test + sample) → **0 error**, 257 class.
+- **Unit test:** **49 lulus, 0 gagal** (6 kelas test, termasuk 14 test fitur 2.0.0).
+- **Sample app:** berjalan end-to-end tanpa jaringan (banner, generator model, validator,
+  JsonQuery, Pager, MockEngine, OpenAPI, metrik).
+- **Generator:** JSON → `data class` → dikompilasi ulang dengan `kotlinc` → berhasil.
+
+---
+
+## ⚠️ Batasan yang jujur
+
+Supaya tidak ada ekspektasi berlebih:
+
+1. **Bukan Retrofit pengganti penuh.** Belum ada `@Streaming` untuk respons besar, belum ada
+   `CallAdapter`/`ConverterFactory` yang bisa di-plug, belum ada dukungan KMP (multiplatform).
+2. **MockEngine bekerja pada level client**, bukan pada level engine OkHttp. Cocok untuk
+   demo & test manual; untuk test otomatis presisi tinggi gunakan MockWebServer.
+3. **`WnrClientTest` (8 test integrasi MockWebServer)** sudah ditulis dan ikut dikompilasi,
+   tetapi belum pernah dijalankan di lingkungan ini karena MockWebServer butuh runtime nyata.
+4. **Gradle Wrapper belum ada** di repo; lihat catatan di bagian Pasang.
+5. **Belum ada JaCoCo/coverage report** dan belum dipublikasikan ke Maven Central
+   (distribusi saat ini lewat JitPack).
+6. **Dokumentasi KDoc** belum 100% lengkap di semua kelas lama (kelas baru 2.0.0 ber-KDoc).
 
 ---
 
 ## 📄 Lisensi
 
-MIT — lihat [LICENSE](LICENSE).
+MIT — lihat [`LICENSE`](LICENSE). Dibuat oleh [wnr-code](https://github.com/wnr-code).

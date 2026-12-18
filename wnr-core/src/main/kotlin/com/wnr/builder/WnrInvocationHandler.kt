@@ -1,22 +1,21 @@
 /**
  * Nama File    : WnrInvocationHandler.kt
- * Versi        : v3.3.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v4.0.0 (wnr-core 2.0.0)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
- * Engine dynamic proxy untuk interface API beranotasi (@GET/@POST/@Query/@Path/
- * @Header/@Body/@Field/@Headers/@RetryPolicy).
+ * Engine dynamic proxy untuk interface API beranotasi.
  *
- * Catatan audit (2026-12), BUG yang diperbaiki:
- * 1. Typo `WnResponse` (harus `WnrResponse`) dan pemanggilan `client.requestRaw()`
- *    yang tidak pernah ada → library tidak bisa dikompilasi sama sekali.
- * 2. `suspend fun` sebelumnya SELALU gagal: tipe return JVM-nya `Object` sehingga
- *    adapter melempar "Return type tidak didukung". Sekarang suspend benar-benar
- *    didukung (resume Continuation, tanpa memblokir thread pemanggil).
- * 3. `@Path` dan `@Headers` sebelumnya diabaikan; `@Body` mengirim `toString()`
- *    (bukan JSON). Sekarang semuanya berfungsi, termasuk `@Field` + `@FormUrlEncoded`.
- * 4. Response kini otomatis diparse ke tipe generik yang diminta.
- * 5. Klien dibuat sekali per service (dulu: satu OkHttpClient baru untuk setiap request).
+ * Anotasi yang didukung:
+ * `@GET @POST @PUT @DELETE @PATCH @Headers @FormUrlEncoded @Multipart`
+ * `@Query @QueryMap @Path @Header @HeaderMap @Body @Field @FieldMap @Part @Url`
+ * `@RetryPolicy @Mockable`
+ *
+ * Baru di 2.0.0:
+ * - `@Multipart` + `@Part` (File, RequestBody, ByteArray, String)
+ * - `@QueryMap`, `@FieldMap`, `@HeaderMap`, `@Url`
+ * - `@Mockable` benar-benar memakai MockEngine
+ * - pesan error yang jelas untuk parameter tanpa anotasi
  */
 
 package com.wnr.builder
@@ -24,10 +23,13 @@ package com.wnr.builder
 import com.wnr.annotations.Body
 import com.wnr.annotations.DELETE
 import com.wnr.annotations.Field
+import com.wnr.annotations.FieldMap
 import com.wnr.annotations.FormUrlEncoded
 import com.wnr.annotations.GET
 import com.wnr.annotations.Header
+import com.wnr.annotations.HeaderMap
 import com.wnr.annotations.Headers
+import com.wnr.annotations.Mockable
 import com.wnr.annotations.Multipart
 import com.wnr.annotations.PATCH
 import com.wnr.annotations.POST
@@ -35,8 +37,11 @@ import com.wnr.annotations.PUT
 import com.wnr.annotations.Part
 import com.wnr.annotations.Path
 import com.wnr.annotations.Query
+import com.wnr.annotations.QueryMap
 import com.wnr.annotations.RetryPolicy
+import com.wnr.annotations.Url
 import com.wnr.core.JsonParser
+import com.wnr.core.MockEngine
 import com.wnr.core.RetryManager
 import com.wnr.core.WnrCallAdapter
 import com.wnr.core.WnrClient
@@ -50,9 +55,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
@@ -109,15 +117,21 @@ class WnrInvocationHandler(
                 maxRetry = policy.attempts,
                 initialDelay = policy.delayMs,
                 backoffMultiplier = if (policy.backoff) 2.0 else 1.0,
-                sourceTag = "${serviceName(method)}.${method.name}"
+                sourceTag = "${method.declaringClass.simpleName}.${method.name}"
             )
+        }
+
+        val mockBody = if (WnrCoreConfig.enableMocking && spec.mockable) {
+            MockEngine.bodyFor(spec.path.ifBlank { "/" }, spec.method)
+        } else {
+            null
         }
 
         return when {
             // ---- suspend fun ----
             continuation != null -> {
                 scope.launch {
-                    val typed = executeTyped(request, payloadType, retryManager)
+                    val typed = executeTyped(request, payloadType, retryManager, mockBody)
                     runCatching { continuation.resume(typed) }
                 }
                 COROUTINE_SUSPENDED
@@ -125,19 +139,27 @@ class WnrInvocationHandler(
 
             // ---- fun ...: Flow<...> ----
             rawClass != null && Flow::class.java.isAssignableFrom(rawClass) -> flow {
-                emit(executeTyped(request, payloadType, retryManager))
+                emit(executeTyped(request, payloadType, retryManager, mockBody))
             }
 
             // ---- fun ...: WnrResponse<T> / String (blocking) ----
-            else -> WnrCallAdapter.blockOn { executeTyped(request, payloadType, retryManager) }
+            else -> WnrCallAdapter.blockOn { executeTyped(request, payloadType, retryManager, mockBody) }
         }
     }
 
     private suspend fun executeTyped(
         request: Request,
         payloadType: Type?,
-        retryManager: RetryManager?
+        retryManager: RetryManager?,
+        mockBody: String? = null
     ): WnrResponse<Any?> {
+        if (mockBody != null) {
+            val parsed = runCatching {
+                if (payloadType == null || payloadType == String::class.java) mockBody
+                else JsonParser.fromJson(mockBody, payloadType)
+            }.getOrElse { mockBody }
+            return WnrResponse.Success(parsed)
+        }
         val result = client.execute(request, retryManager)
         return WnrCallAdapter.toTypedResponse(result, payloadType)
     }
@@ -145,19 +167,15 @@ class WnrInvocationHandler(
     // ============================ REQUEST BUILDER ============================
 
     private fun buildRequest(spec: HttpSpec, function: KFunction<*>, args: List<Any?>): Request {
-        if (function.findAnnotation<Multipart>() != null ||
-            function.parameters.any { it.findAnnotation<Part>() != null }
-        ) {
-            throw UnsupportedOperationException(
-                "@Multipart/@Part belum didukung. Gunakan WnrClient.uploadFile() untuk upload file."
-            )
-        }
+        val isMultipart = function.findAnnotation<Multipart>() != null
 
         var endpoint = spec.path
+        var urlOverride: String? = null
         val queries = mutableListOf<Pair<String, String>>()
         val headers = mutableListOf<Pair<String, String>>().apply { addAll(spec.headers) }
         val pathParams = mutableListOf<Pair<String, String>>()
         val fields = mutableListOf<Pair<String, String>>()
+        val parts = mutableListOf<Triple<String, String?, RequestBody>>()
         var bodyJson: String? = null
 
         val valueParams = function.parameters.filter { it.kind == KParameter.Kind.VALUE }
@@ -166,6 +184,18 @@ class WnrInvocationHandler(
             val key = param.name ?: "param$index"
 
             when {
+                param.findAnnotation<Url>() != null ->
+                    urlOverride = value.toString()
+
+                param.findAnnotation<QueryMap>() != null ->
+                    asStringMap(value, "@QueryMap", key).forEach { (k, v) -> queries += k to v.toString() }
+
+                param.findAnnotation<FieldMap>() != null ->
+                    asStringMap(value, "@FieldMap", key).forEach { (k, v) -> fields += k to v.toString() }
+
+                param.findAnnotation<HeaderMap>() != null ->
+                    asStringMap(value, "@HeaderMap", key).forEach { (k, v) -> headers += k to v.toString() }
+
                 param.findAnnotation<Query>() != null ->
                     queries += (param.findAnnotation<Query>()!!.name.ifBlank { key }) to value.toString()
 
@@ -185,31 +215,79 @@ class WnrInvocationHandler(
                 param.findAnnotation<Field>() != null ->
                     fields += (param.findAnnotation<Field>()!!.name.ifBlank { key }) to value.toString()
 
+                param.findAnnotation<Part>() != null -> {
+                    require(isMultipart) {
+                        "@Part hanya boleh dipakai bersama @Multipart (fungsi '${function.name}')."
+                    }
+                    val name = param.findAnnotation<Part>()!!.name.ifBlank { key }
+                    parts += toPart(name, value)
+                }
+
                 else -> throw IllegalStateException(
                     "Parameter '${param.name}' pada ${function.name}() tidak diberi anotasi. " +
-                        "Tambahkan @Query, @Path, @Header, @Body, atau @Field."
+                        "Tambahkan @Query/@QueryMap/@Path/@Header/@HeaderMap/@Body/@Field/@Part/@Url."
                 )
             }
         }
 
         pathParams.forEach { (name, value) -> endpoint = endpoint.replace("{$name}", value) }
-        val url = buildUrl(endpoint, queries)
+        val finalPath = urlOverride ?: endpoint
+        val url = buildUrl(finalPath, queries)
 
         val builder = Request.Builder().url(url)
         headers.forEach { (name, value) -> builder.header(name, value) }
 
         val body: RequestBody? = when {
+            isMultipart -> {
+                val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                parts.forEach { (name, fileName, partBody) ->
+                    multipart.addFormDataPart(name, fileName, partBody)
+                }
+                multipart.build()
+            }
             spec.formUrlEncoded -> {
                 val form = FormBody.Builder()
                 fields.forEach { (name, value) -> form.add(name, value) }
                 form.build()
             }
             bodyJson != null -> bodyJson!!.toRequestBody(JSON)
-            spec.method in METHODS_REQUIRING_BODY && spec.method != "GET" -> "{}".toRequestBody(JSON)
+            spec.method in METHODS_REQUIRING_BODY -> "{}".toRequestBody(JSON)
             else -> null
         }
 
         return builder.method(spec.method, body).build()
+    }
+
+    /** Ubah nilai parameter @Part apa pun menjadi RequestBody. */
+    private fun toPart(name: String, value: Any): Triple<String, String?, RequestBody> = when (value) {
+        is RequestBody -> Triple(name, null, value)
+        is File -> Triple(name, value.name, value.asRequestBody(mimeOf(value)))
+        is ByteArray -> Triple(name, "$name.bin", value.toRequestBody("application/octet-stream".toMediaTypeOrNull()))
+        is String -> Triple(name, null, value.toRequestBody("text/plain; charset=utf-8".toMediaTypeOrNull()))
+        else -> Triple(
+            name,
+            null,
+            JsonParser.toJson(value).toRequestBody(JSON)
+        )
+    }
+
+    private fun mimeOf(file: File): okhttp3.MediaType? = when (file.extension.lowercase()) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "pdf" -> "application/pdf"
+        "json" -> "application/json"
+        "mp4" -> "video/mp4"
+        "zip" -> "application/zip"
+        else -> "application/octet-stream"
+    }.toMediaTypeOrNull()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun asStringMap(value: Any, annotation: String, paramName: String): Map<String, Any?> {
+        require(value is Map<*, *>) {
+            "$annotation pada parameter '$paramName' harus bertipe Map<String, *> (ditemukan: ${value::class.simpleName})."
+        }
+        return (value as Map<*, *>).entries.associate { it.key.toString() to it.value }
     }
 
     private fun buildUrl(endpoint: String, queries: List<Pair<String, String>>): String {
@@ -221,14 +299,14 @@ class WnrInvocationHandler(
         if (queries.isEmpty()) return base
 
         val encoded = queries.joinToString("&") { (key, value) ->
-            "${java.net.URLEncoder.encode(key, "UTF-8")}=${java.net.URLEncoder.encode(value, "UTF-8")}"
+            "${encode(key)}=${encode(value)}"
         }
         val separator = if (base.contains('?')) "&" else "?"
         return base + separator + encoded
     }
 
-    private fun serviceName(method: Method): String =
-        method.declaringClass.simpleName.ifBlank { "WnrService" }
+    private fun encode(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     // ============================ HTTP SPEC ============================
 
@@ -237,7 +315,8 @@ class WnrInvocationHandler(
         val path: String,
         val headers: List<Pair<String, String>>,
         val formUrlEncoded: Boolean,
-        val retryPolicy: RetryPolicy?
+        val retryPolicy: RetryPolicy?,
+        val mockable: Boolean
     ) {
         companion object {
             fun resolve(function: KFunction<*>): HttpSpec {
@@ -268,7 +347,8 @@ class WnrInvocationHandler(
                     path = candidates.first().second,
                     headers = headers,
                     formUrlEncoded = function.findAnnotation<FormUrlEncoded>() != null,
-                    retryPolicy = function.findAnnotation<RetryPolicy>()
+                    retryPolicy = function.findAnnotation<RetryPolicy>(),
+                    mockable = function.findAnnotation<Mockable>() != null
                 )
             }
         }

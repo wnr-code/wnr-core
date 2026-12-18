@@ -1,7 +1,7 @@
 /**
  * Nama File    : ModelGeneratorTools.kt
  * Versi        : v3.0.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Satu-satunya "mesin" generator data class Kotlin dari JSON.
@@ -39,7 +39,9 @@ object ModelGeneratorTools {
         val packageName: String? = null,
         val serialization: SerializationMode = SerializationMode.NONE,
         val nullableProperties: Boolean = true,
-        val maxDepth: Int = 40
+        val maxDepth: Int = 40,
+        /** Gabungkan semua elemen array objek menjadi satu class (union key). */
+        val mergeArrayElements: Boolean = true
     )
 
     /** API lama (kompatibel): Map<namaFile, isiFile>. */
@@ -48,7 +50,7 @@ object ModelGeneratorTools {
 
     /** API lengkap. */
     fun generate(json: String, options: Options = Options()): Map<String, String> {
-        val root = try {
+        val parsed = try {
             JsonParser.parseString(json.trim())
         } catch (e: Exception) {
             return mapOf(
@@ -56,7 +58,12 @@ object ModelGeneratorTools {
             )
         }
 
-        val builder = ClassBuilder(options)
+        // Normalisasi: array berisi banyak objek berbeda digabung jadi satu objek
+        // (union semua key) supaya model tidak hanya menangkap elemen pertama.
+        val merged = if (options.mergeArrayElements) JsonSampleMerger.merge(parsed) else JsonSampleMerger.Result(parsed, emptyMap())
+        val root = merged.element
+
+        val builder = ClassBuilder(options, merged.nullableKeys)
 
         when {
             root.isJsonObject -> {
@@ -86,7 +93,10 @@ object ModelGeneratorTools {
 
     // =============================== INTERNAL ===============================
 
-    private class ClassBuilder(private val options: Options) {
+    private class ClassBuilder(
+        private val options: Options,
+        private val nullableKeys: Map<JsonObject, Set<String>> = emptyMap()
+    ) {
 
         /** className → isi class / typealias */
         val files = LinkedHashMap<String, String>()
@@ -128,9 +138,11 @@ object ModelGeneratorTools {
             usedNames.add(className)
 
             val lines = mutableListOf<String>()
+            val nullableForObject = nullableKeys[obj].orEmpty()
             obj.entrySet().forEach { (key, value) ->
                 val prop = propertyName(key)
-                val type = resolveType(value, prop, depth)
+                var type = resolveType(value, prop, depth)
+                if (key in nullableForObject && !type.endsWith("?")) type = "$type?"
                 val default = if (options.nullableProperties && type.endsWith("?")) " = null" else ""
                 val annotation = nameAnnotation(key, prop)
                 lines += "    ${annotation}val $prop: $type$default"
@@ -250,6 +262,66 @@ object ModelGeneratorTools {
     )
 
     /** Bungkus beberapa file jadi satu sumber Kotlin (dipakai AutoModelGenerator). */
+    /**
+     * Menggabungkan banyak sampel array menjadi satu objek "union".
+     * Contoh: `[{"id":1},{"id":2,"nama":"Ani"}]` → `{"id":1,"nama":"Ani"}` dengan
+     * `nama` ditandai nullable karena tidak selalu ada.
+     */
+    internal object JsonSampleMerger {
+
+        data class Result(
+            val element: JsonElement,
+            val nullableKeys: Map<JsonObject, Set<String>>
+        )
+
+        fun merge(element: JsonElement): Result {
+            val acc = java.util.IdentityHashMap<JsonObject, MutableSet<String>>()
+            val merged = mergeElement(element, acc)
+            return Result(merged, acc.toMap())
+        }
+
+        private fun mergeElement(element: JsonElement, acc: MutableMap<JsonObject, MutableSet<String>>): JsonElement =
+            when {
+                element.isJsonObject -> {
+                    val copy = JsonObject()
+                    element.asJsonObject.entrySet().forEach { (key, value) ->
+                        copy.add(key, mergeElement(value, acc))
+                    }
+                    copy
+                }
+                element.isJsonArray -> mergeArray(element.asJsonArray, acc)
+                else -> element
+            }
+
+        private fun mergeArray(array: com.google.gson.JsonArray, acc: MutableMap<JsonObject, MutableSet<String>>): JsonElement {
+            val elements = array.map { mergeElement(it, acc) }
+            val objects = elements.filter { it.isJsonObject }.map { it.asJsonObject }
+            if (objects.isEmpty()) {
+                return com.google.gson.JsonArray().apply { elements.forEach { add(it) } }
+            }
+
+            val merged = JsonObject()
+            val keys = LinkedHashSet<String>()
+            objects.forEach { obj -> obj.keySet().forEach { keys += it } }
+
+            val nullables = mutableSetOf<String>()
+            keys.forEach { key ->
+                val values = objects.map { it.get(key) }
+                val present = values.filterNotNull().filterNot { it.isJsonNull }
+                if (present.isEmpty()) {
+                    merged.add(key, com.google.gson.JsonNull.INSTANCE)
+                    nullables += key
+                } else {
+                    if (present.size != objects.size) nullables += key
+                    merged.add(key, present.first())
+                }
+            }
+            if (nullables.isNotEmpty()) acc[merged] = nullables
+
+            return com.google.gson.JsonArray().apply { add(merged) }
+        }
+    }
+
     fun renderSingleFile(
         files: Map<String, String>,
         options: Options

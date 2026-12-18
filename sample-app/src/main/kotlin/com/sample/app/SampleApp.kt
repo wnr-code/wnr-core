@@ -1,6 +1,6 @@
 /**
  * Nama File    : SampleApp.kt
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Contoh pemakaian `wnr-core` yang benar-benar bisa dijalankan:
  *
@@ -20,14 +20,20 @@ package com.sample.app
 import com.wnr.annotations.GET
 import com.wnr.annotations.Query
 import com.wnr.builder.WnrClientBuilder
+import com.wnr.core.JsonQuery
 import com.wnr.core.JsonValidator
+import com.wnr.core.MockEngine
+import com.wnr.core.Page
+import com.wnr.core.Pager
 import com.wnr.core.WnrCoreConfig
 import com.wnr.core.WnrBanner
+import com.wnr.core.WnrMetrics
 import com.wnr.core.WnrResponse
 import com.wnr.core.fold
 import com.wnr.core.map
 import com.wnr.core.parse
 import com.wnr.tools.AutoModelGenerator
+import com.wnr.tools.OpenApiGenerator
 
 // ---------------------------------------------------------------------------
 // 1) Model contoh
@@ -72,6 +78,11 @@ object SampleApp {
         demoValidator()
         demoResponse()
         demoRetryConfig()
+        demoJsonQuery()
+        demoPagination()
+        demoMockEngine()
+        demoOpenApi()
+        demoMetrics()
 
         val baseUrl = args.firstOrNull()
         if (baseUrl != null) {
@@ -134,9 +145,70 @@ object SampleApp {
             "breakerThreshold=${WnrCoreConfig.circuitBreakerThreshold}, timeout=${WnrCoreConfig.connectTimeoutSeconds}s")
     }
 
+    /** Ambil nilai JSON tanpa membuat model (fitur 2.0.0). */
+    private fun demoJsonQuery() {
+        section("5. JsonQuery: ambil nilai tanpa model")
+        println("id      → ${JsonQuery.int(sampleJson, "id")}")
+        println("city    → ${JsonQuery.string(sampleJson, "address.city")}")
+        println("tags[1] → ${JsonQuery.string(sampleJson, "tags[1]")}")
+        println("ada?    → ${JsonQuery.exists(sampleJson, "tidak_ada")}")
+    }
+
+    /** Paginasi otomatis (fitur 2.0.0). */
+    private fun demoPagination() {
+        section("6. Pager: kumpulkan semua halaman")
+        val pager = Pager<Int>(pageSize = 3) { page, size ->
+            val from = (page - 1) * size
+            Page(
+                items = (from until from + size).map { it + 1 },
+                page = page,
+                size = size,
+                hasMore = page < 3
+            )
+        }
+        val semua = kotlinx.coroutines.runBlocking { pager.all() }
+        println("total item: ${semua.size} → $semua")
+    }
+
+    /** Mock engine: aplikasi jalan tanpa backend (fitur 2.0.0). */
+    private fun demoMockEngine() {
+        section("7. MockEngine: response palsu tanpa jaringan")
+        MockEngine.reset()
+        MockEngine.json("/users/1", "{\"id\":1,\"name\":\"Ani\",\"email\":null}")
+        println("body mock /users/1 → ${MockEngine.bodyFor("/users/1")}")
+        println("request tercatat   → ${MockEngine.takeRequests().size}")
+        MockEngine.reset()
+    }
+
+    /** OpenAPI 3 dari interface beranotasi (fitur 2.0.0). */
+    private fun demoOpenApi() {
+        section("8. OpenAPI generator")
+        val spec = OpenApiGenerator.generate(
+            services = listOf(UserService::class.java),
+            options = OpenApiGenerator.Options(
+                title = "Sample API",
+                version = WnrCoreConfig.VERSION,
+                serverUrl = "https://api.example.com"
+            )
+        )
+        println("panjang spec JSON: ${spec.length} karakter")
+        println(spec.take(220) + " ...")
+    }
+
+    /** Metrik runtime (fitur 2.0.0). */
+    private fun demoMetrics() {
+        section("9. Metrik runtime")
+        WnrMetrics.enabled = true
+        WnrMetrics.record("GET", "/users/12", 200, 120)
+        WnrMetrics.record("GET", "/users/13", 500, 480, attempts = 3)
+        println(WnrMetrics.summary())
+        WnrMetrics.enabled = false
+        WnrMetrics.reset()
+    }
+
     /** Panggilan HTTP sungguhan lewat proxy anotasi. */
     private fun demoRealRequest(baseUrl: String) {
-        section("5. Request HTTP sungguhan ke $baseUrl")
+        section("10. Request HTTP sungguhan ke $baseUrl")
         WnrCoreConfig.enableLogging = false
 
         val service = WnrClientBuilder.build<UserService>(baseUrl)

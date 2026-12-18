@@ -1,0 +1,846 @@
+# 📘 Panduan Lengkap WNR Core 2.0.0
+
+> Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
+> ditulis untuk pengembang yang baru pertama kali melihat library ini.
+
+Daftar isi:
+
+1. [Cara berpikir tentang library ini](#1-cara-berpikir-tentang-library-ini)
+2. [Konsep inti: `WnrResponse`](#2-konsep-inti-wnrresponse)
+3. [HTTP client (`WnrClient`)](#3-http-client-wnrclient)
+4. [API beranotasi (gaya Retrofit)](#4-api-beranotasi-gaya-retrofit)
+5. [Upload, download, dan file besar](#5-upload-download-dan-file-besar)
+6. [Ketahanan: retry, circuit breaker, rate limit, coalescing, cache](#6-ketahanan-retry-circuit-breaker-rate-limit-coalescing-cache)
+7. [Toolkit JSON](#7-toolkit-json)
+8. [Generator model dari JSON](#8-generator-model-dari-json)
+9. [Generator OpenAPI & dokumentasi](#9-generator-openapi--dokumentasi)
+10. [Paginasi](#10-paginasi)
+11. [Mock & pengujian](#11-mock--pengujian)
+12. [Metrik & logging](#12-metrik--logging)
+13. [Konfigurasi global](#13-konfigurasi-global)
+14. [Resep siap pakai (cookbook)](#14-resep-siap-pakai-cookbook)
+15. [Pola arsitektur yang disarankan](#15-pola-arsitektur-yang-disarankan)
+16. [Batasan & roadmap](#16-batasan--roadmap)
+
+---
+
+## 1. Cara berpikir tentang library ini
+
+Bayangkan anda membangun aplikasi yang bicara dengan REST API. Yang biasanya anda butuhkan:
+
+```
+UI  →  ViewModel  →  Repository  →  [ LAPISAN NETWORK ]  →  Server
+                                          ↑
+                              inilah yang diisi oleh WNR Core
+```
+
+WNR Core mengisi lapisan itu dengan:
+
+- **Transport** — OkHttp dibungkus jadi `WnrClient` (timeout, log, cache, retry).
+- **Kontrak** — interface Kotlin beranotasi (`@GET`, `@POST`, …) yang otomatis jadi implementasi.
+- **Hasil** — `WnrResponse<T>` yang selalu punya tiga kemungkinan jelas: sukses, error, loading.
+- **Alat bantu** — generator model, generator OpenAPI, validator JSON, mock, metrik.
+
+Karena itu WNR Core **bukan framework**. Ia tidak mengatur lifecycle aplikasi, tidak memaksa
+DI framework tertentu, dan tidak membawa Android SDK. Semua kelasnya bisa dipakai dari:
+aplikasi Android, backend Ktor/Spring, aplikasi desktop Compose, atau skrip CLI.
+
+---
+
+## 2. Konsep inti: `WnrResponse`
+
+Semua operasi mengembalikan satu tipe:
+
+```kotlin
+sealed class WnrResponse<out T> {
+    data class Success<T>(val data: T) : WnrResponse<T>()
+    data class Error<T>(val code: Int, val message: String, val throwable: Throwable? = null) : WnrResponse<T>()
+    object Loading : WnrResponse<Nothing>()
+}
+```
+
+### Kode error yang dipakai
+
+| `code` | Arti |
+|---|---|
+| `200..299` | (tidak pernah muncul sebagai Error) sukses |
+| `400..499`, `500..599` | status HTTP asli dari server |
+| `-1` | koneksi gagal / exception jaringan |
+| `-2` | gagal parsing JSON ke model |
+| `-999` | ditolak circuit breaker (server sedang dianggap mati) |
+
+### Operasi yang tersedia (2.0.0)
+
+```kotlin
+val res: WnrResponse<User> = repo.getUser(7)
+
+res.isSuccess()                  // boolean
+res.getOrNull()                  // User?
+res.getOrElse(defaultUser)       // User
+res.getOrThrow()                 // User atau exception
+res.toResult()                   // Result<User> standar Kotlin
+res.throwableOrNull()            // Throwable? (dulu getThrowable())
+
+res.map { it.name }                          // WnrResponse<String>
+res.flatMap { user -> repo.loadDetail(user.id) }  // rantai request
+res.recover { code, msg -> cachedUser }      // nilai cadangan saat error
+res.mapError { code, msg -> code to "Maaf, coba lagi" } // pesan ramah user
+res.peek { analytics.log(it) }               // efek samping, state tetap
+res.zip(otherResponse)                       // WnrResponse<Pair<T,R>>
+```
+
+### Memakai di UI (Compose / ViewModel)
+
+```kotlin
+class UserViewModel(private val repo: UserRepository) : ViewModel() {
+    private val _state = MutableStateFlow<WnrResponse<User>>(WnrResponse.Loading)
+    val state: StateFlow<WnrResponse<User>> = _state
+
+    fun load(id: Long) = viewModelScope.launch {
+        _state.value = WnrResponse.Loading
+        _state.value = repo.getUser(id)
+    }
+}
+```
+
+```kotlin
+val state by vm.state.collectAsState()
+when (val s = state) {
+    is WnrResponse.Success -> Text(s.data.name)
+    is WnrResponse.Error   -> ErrorBox(message = s.message, retry = { vm.load(7) })
+    WnrResponse.Loading    -> CircularProgressIndicator()
+}
+```
+
+Karena `when` pada `sealed class` bersifat **exhaustive**, compiler akan menegur anda bila ada
+kondisi yang belum ditangani — sumber bug UI yang paling umum bisa dihilangkan.
+
+---
+
+## 3. HTTP client (`WnrClient`)
+
+### Membuat client
+
+```kotlin
+val client = WnrClient.Builder()
+    .baseUrl("https://api.example.com/v1")   // wajib, harus http:// atau https://
+    .enableLogging(BuildConfig.DEBUG)        // log request/response
+    .cache(File(cacheDir, "http"), 20L * 1024 * 1024)  // HTTP cache 20 MB (opsional)
+    .rateLimit(requestsPerSecond = 10)       // opsional: token bucket
+    .addInterceptor(myInterceptor)           // interceptor OkHttp bebas
+    .build()
+```
+
+### Operasi dasar
+
+```kotlin
+client.get("/users")
+client.get("/users", mapOf("page" to "2", "q" to "ani budi"))  // query di-encode otomatis
+client.post("/users", """{"name":"Ani"}""")
+client.put("/users/7", """{"name":"Ani Baru"}""")
+client.patch("/users/7", """{"aktif":true}""")
+client.delete("/users/7")
+client.getCoalesced("/profile")   // request identik bersamaan → satu panggilan
+```
+
+Semua fungsi mengembalikan `WnrResponse<String>` (body mentah) — parsing ke model dilakukan
+`JsonParser` atau otomatis lewat interface beranotasi.
+
+### Yang otomatis ditangani
+
+| Hal | Perilaku |
+|---|---|
+| Base URL | garis miring ganda/berlebih dirapikan |
+| Query | di-encode RFC 3986 (spasi → `%20`) |
+| Header default | dari `WnrCoreConfig.defaultHeaders` |
+| User-Agent | `wnr-core/2.0.0` (bisa diubah) |
+| Timeout | connect / read / write / call sesuai config |
+| Retry | otomatis untuk error sementara (lihat bagian 6) |
+| Logging | header sensitif diredaksi (`Authorization`, `Cookie`, …) |
+| Mock | bila `enableMocking = true`, `MockEngine` dijawab lebih dulu |
+| Metrik | otomatis bila `enableMetrics = true` |
+
+### Menutup client
+
+```kotlin
+client.close()   // matikan dispatcher + koneksi + cache
+```
+
+Untuk Android, buat client sekali (singleton/di DI) dan pakai ulang — membuat client baru
+per request akan menghabiskan koneksi & memori.
+
+---
+
+## 4. API beranotasi (gaya Retrofit)
+
+Anda cukup menulis **interface**. WNR Core membuat implementasinya lewat dynamic proxy.
+
+```kotlin
+interface GithubApi {
+
+    @GET("/users/{user}/repos")
+    suspend fun repos(
+        @Path("user") user: String,
+        @Query("page") page: Int = 1,
+        @QueryMap filters: Map<String, String> = emptyMap()
+    ): WnrResponse<List<Repo>>
+
+    @POST("/login")
+    @FormUrlEncoded
+    suspend fun login(
+        @Field("email") email: String,
+        @FieldMap extra: Map<String, String>
+    ): WnrResponse<Token>
+
+    @Multipart
+    @POST("/avatar")
+    suspend fun uploadAvatar(@Part("file") file: File): WnrResponse<Avatar>
+
+    @GET("/me")
+    fun meFlow(): Flow<WnrResponse<Me>>          // versi Flow
+}
+
+val api = WnrClientBuilder.build<GithubApi>("https://api.github.com")
+```
+
+### Tiga gaya pemanggilan yang didukung
+
+| Bentuk fungsi | Cara eksekusi |
+|---|---|
+| `suspend fun f(): WnrResponse<T>` | coroutine, non-blocking |
+| `fun f(): Flow<WnrResponse<T>>` | `Flow` satu emisi (bisa dikombinasikan operator Flow) |
+| `fun f(): WnrResponse<T>` (tanpa suspend) | blocking, aman dipanggil dari thread worker |
+
+### Tabel anotasi lengkap
+
+| Anotasi | Target | Fungsi |
+|---|---|---|
+| `@GET(path)` `@POST` `@PUT` `@DELETE` `@PATCH` | fungsi | metode HTTP + path (boleh `{placeholder}`) |
+| `@Path("nama")` | parameter | isi `{nama}` pada path |
+| `@Query("nama")` | parameter | query parameter |
+| `@QueryMap` | parameter `Map<String, *>` | semua entri jadi query |
+| `@Header("nama")`, `@Headers("A: b")` | parameter / fungsi | header |
+| `@HeaderMap` | parameter `Map<String, *>` | semua entri jadi header |
+| `@Body` | parameter | body JSON (String, objek, atau `JsonElement`) |
+| `@Field("nama")`, `@FieldMap` | parameter | form-urlencoded |
+| `@Part("nama")` | parameter | multipart (File, ByteArray, RequestBody, String, objek) |
+| `@Url` | parameter | menimpa path dengan URL/path dari parameter |
+| `@Multipart`, `@FormUrlEncoded` | fungsi | mode body |
+| `@RetryPolicy(attempts, delayMs, backoff)` | fungsi | retry khusus fungsi itu |
+| `@Mockable` | fungsi | boleh dijawab `MockEngine` saat mocking aktif |
+| `@Idempotent` | fungsi | penanda aman diulang (dokumentasi/retry manual) |
+
+Kalau ada parameter tanpa anotasi, library **melempar error yang menjelaskan** anotasi apa yang
+harus ditambahkan — bukan silent failure.
+
+---
+
+## 5. Upload, download, dan file besar
+
+### Upload dengan progress
+
+```kotlin
+val res = client.uploadFile(
+    endpoint = "/upload",
+    file = File(context.cacheDir, "foto.jpg"),
+    mimeType = "image/jpeg",
+    listener = object : ProgressListener {
+        override fun onStart() = runOnUiThread { showProgress(0) }
+        override fun onProgress(percent: Int) = runOnUiThread { showProgress(percent) }
+        override fun onSuccess() = runOnUiThread { showProgress(100) }
+        override fun onError(msg: String) = runOnUiThread { toast(msg) }
+    }
+)
+```
+
+### Upload multipart lewat interface
+
+```kotlin
+@Multipart
+@POST("/documents")
+suspend fun upload(
+    @Part("file") file: File,
+    @Part("meta") meta: DocumentMeta,      // objek Kotlin → JSON part
+    @Part("catatan") catatan: String
+): WnrResponse<DocumentResult>
+```
+
+Tipe file dikenali dari ekstensi (`png`, `jpg`, `pdf`, `json`, `mp4`, `zip`, …), sisanya
+`application/octet-stream`.
+
+### Download cepat (callback)
+
+```kotlin
+val call = client.download(
+    url = "https://example.com/laporan.pdf",
+    outputFile = File(dir, "laporan.pdf"),
+    listener = myDownloadListener
+)
+// call.cancel() untuk membatalkan
+```
+
+### Download serius: resume + checksum
+
+```kotlin
+val result = Downloader.download(
+    client = okHttpClient,
+    url = "https://example.com/app.apk",
+    target = File(dir, "app.apk"),
+    options = DownloadOptions(
+        resume = true,
+        expectedSha256 = "aecb0f32…",
+        headers = mapOf("Authorization" to "Bearer $token")
+    ),
+    listener = myListener
+)
+
+when (result) {
+    is DownloadResult.Success -> println("OK ${result.bytes} byte, resumed=${result.resumed}")
+    is DownloadResult.Failure -> println("Gagal: ${result.message}")
+}
+```
+
+Cara kerjanya:
+
+1. Data ditulis ke `app.apk.part` (bukan langsung ke file tujuan).
+2. Bila `.part` sudah ada, request memakai header `Range: bytes=N-`.
+3. Bila server mengabaikan Range (balas `200`, bukan `206`), unduhan dimulai ulang otomatis.
+4. Setelah selesai, SHA-256 dihitung; bila tidak cocok, file parsial dihapus dan hasil `Failure`.
+5. Baru setelah verifikasi, `.part` di-`rename` menjadi nama final (atomik di filesystem yang sama).
+
+`Downloader.sha256(file)` dan `Downloader.sha256(bytes)` juga tersedia untuk keperluan lain.
+
+---
+
+## 6. Ketahanan: retry, circuit breaker, rate limit, coalescing, cache
+
+### Retry (`RetryManager`)
+
+```kotlin
+val manager = RetryManager(
+    maxRetry = 3,
+    initialDelay = 500,
+    backoffMultiplier = 2.0,
+    maxDelay = 8_000,
+    jitter = true
+)
+
+val hasil = manager.executeWithRetry { client.get("/flaky") }
+```
+
+Aturan bawaan:
+
+- `5xx`, `408`, `429`, `-1` (koneksi) → **di-retry**
+- `4xx` lain → **tidak** di-retry (kesalahan client, bukan gangguan sesaat)
+- delay = `initialDelay × multiplier^attempt` + jitter, dibatasi `maxDelay`
+
+Variasi per fungsi cukup lewat anotasi:
+
+```kotlin
+@RetryPolicy(attempts = 5, delayMs = 300, backoff = true)
+@GET("/sync")
+suspend fun sync(): WnrResponse<SyncResult>
+```
+
+### Circuit breaker
+
+```kotlin
+WnrCoreConfig.circuitBreakerEnabled = true
+WnrCoreConfig.circuitBreakerThreshold = 5     // gagal 5x → buka sirkuit
+WnrCoreConfig.circuitBreakerResetTimeMs = 30_000
+```
+
+Saat sirkuit terbuka, request langsung gagal dengan `code = -999` tanpa menyentuh jaringan —
+melindungi baterai & kuota ketika server benar-benar down. `CircuitBreaker.forceReset()`
+untuk memaksa menutup kembali (misal setelah user menekan "coba lagi").
+
+### Batas laju (`TokenBucket`)
+
+```kotlin
+val limiter = TokenBucket(capacity = 5, refillPerSecond = 5.0)
+
+val client = WnrClient.Builder()
+    .baseUrl("https://api.example.com")
+    .rateLimit(requestsPerSecond = 5, burst = 5)   // versi ringkas
+    .build()
+```
+
+`RateLimitInterceptor` menunggu sampai token tersedia; bila penantian melebihi `maxWaitMs`
+(default 5 detik) request digagalkan dengan `IOException` supaya UI tidak menggantung.
+
+Karena `clock` bisa di-inject, `TokenBucket` mudah diuji deterministik:
+
+```kotlin
+val bucket = TokenBucket(capacity = 2, refillPerSecond = 1.0) { fakeNow }
+```
+
+### Coalescing (gabung request identik)
+
+Masalah nyata: 3 widget meminta `/profile` bersamaan → 3 request, 3× kuota terpakai.
+
+```kotlin
+val profil = client.getCoalesced("/profile")
+```
+
+Pemanggil ke-2 dan ke-3 **menumpang** hasil pemanggil pertama (bukan cache; setelah selesai,
+request berikutnya tetap ke jaringan). Statistiknya bisa dilihat:
+
+```kotlin
+client.coalescedJoins()   // berapa pemanggil yang menumpang
+```
+
+### HTTP cache
+
+```kotlin
+client = WnrClient.Builder()
+    .baseUrl("https://api.example.com")
+    .cache(File(context.cacheDir, "http"), 20L * 1024 * 1024)
+    .build()
+```
+
+Mengandalkan header `Cache-Control`/`ETag` dari server. Untuk mode offline penuh, kombinasikan
+dengan penyimpanan lokal anda sendiri.
+
+---
+
+## 7. Toolkit JSON
+
+### 7.1 Parsing ke model (`JsonParser`)
+
+```kotlin
+val user = JsonParser.fromJson<User>(json)                       // User
+val list = JsonParser.fromJson<List<User>>(json)                 // List<User>
+val map  = JsonParser.fromJson<Map<String, Any>>(json)           // Map
+val back = JsonParser.toJson(user)                               // String
+```
+
+Pilihan lain: `KotlinxJsonParser` (butuh plugin `kotlinx-serialization` di modul pemakai).
+Gunakan **satu** parser secara konsisten supaya perilaku `null`/default value tidak berbeda.
+
+### 7.2 Validasi respons (`JsonValidator`)
+
+```kotlin
+val ok = JsonValidator.isValidModel<User>(json)
+val laporan = JsonValidator.validateWithReport<User>(json)
+// ["root.id: harus angka", "root.name: field wajib tidak ada di JSON"]
+```
+
+Berguna untuk API yang dokumentasinya kurang, atau saat men-debug "kenapa field selalu null".
+
+### 7.3 Ambil nilai tanpa model (`JsonQuery`) — baru 2.0.0
+
+```kotlin
+val json = """{"data":{"items":[{"id":7,"name":"Ani"}],"total":1}}"""
+
+JsonQuery.int(json, "data.items[0].id")        // 7
+JsonQuery.string(json, "data.items[0].name")   // "Ani"
+JsonQuery.arraySize(json, "data.items")        // 1
+JsonQuery.exists(json, "data.items[5]")        // false
+JsonQuery.keys(json, "data")                   // ["items", "total"]
+```
+
+Sintaks: `a.b[0].c`, `["kunci dengan spasi"]`. Tidak ditemukan → `null` (tidak melempar).
+
+### 7.4 Skema JSON dari data class (`JsonSchemaExporter`) — baru 2.0.0
+
+```kotlin
+data class Address(val city: String, val zip: String?)
+data class User(val id: Long, val name: String, val address: Address)
+
+val schema: JsonObject = JsonSchemaExporter.export<User>()
+val teks: String = JsonSchemaExporter.exportJson<User>()
+```
+
+Menghasilkan **JSON Schema draft-07**: `type`, `properties`, `required` (field non-nullable),
+tipe nullable ditulis `["string","null"]`, `List<T>` → `array` + `items`, `Map<K,V>` →
+`additionalProperties`, enum → `string`.
+
+---
+
+## 8. Generator model dari JSON
+
+### Pemakaian dasar
+
+```kotlin
+val files: Map<String, String> = ModelGeneratorTools.generate(
+    json = sampleJson,
+    options = ModelGeneratorTools.Options(
+        rootName = "User",
+        packageName = "com.example.model",
+        serialization = ModelGeneratorTools.SerializationMode.GSON,  // NONE | GSON | KOTLINX
+        nullableProperties = true,
+        maxDepth = 40,
+        mergeArrayElements = true
+    )
+)
+files.forEach { (nama, isi) -> File("build/models/$nama.kt").writeText(isi) }
+```
+
+### Yang ditangani
+
+| Kasus | Hasil |
+|---|---|
+| nested object | class terpisah (`Address`, `Geo`, …) |
+| array objek | `List<Item>` + class `Item` (nama singular) |
+| array primitif | `List<String>`, `List<Int>` |
+| `null` | tipe `Any?` + default `null` |
+| angka besar | `Long` |
+| angka desimal | `Double` |
+| `snake_case` | properti `camelCase` + `@SerializedName`/`@SerialName` |
+| nama properti = keyword Kotlin | di-escape dengan backtick |
+| dua field beda tipe dengan nama class sama | diberi suffix (`Address2`) |
+| **array dengan bentuk berbeda** (baru) | satu class union, field yang tidak selalu ada → nullable |
+| JSON tidak valid | mengembalikan pesan error, bukan exception |
+
+Contoh union:
+
+```json
+[{"id":1},{"id":2,"nama":"Ani"},{"id":3,"email":"a@b.c"}]
+```
+
+```kotlin
+data class User(
+    val id: Int,
+    val nama: String? = null,     // tidak selalu ada → nullable
+    val email: String? = null
+)
+```
+
+### Lewat CLI
+
+```bash
+# dari file JSON
+java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -f sample.json -n User -o out/
+
+# dari stdin
+echo '{"id":1}' | java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -n User
+```
+
+---
+
+## 9. Generator OpenAPI & dokumentasi
+
+Fitur 2.0.0: kode adalah **sumber kebenaran** dokumentasi.
+
+```kotlin
+val json = OpenApiGenerator.generate(
+    services = listOf(UserApi::class.java, AuthApi::class.java),
+    options = OpenApiGenerator.Options(
+        title = "WNR API",
+        version = WnrCoreConfig.VERSION,
+        description = "Dokumentasi otomatis dari interface Kotlin.",
+        serverUrl = "https://api.example.com"
+    )
+)
+File("openapi.json").writeText(json)
+
+val markdown = OpenApiGenerator.markdown(listOf(UserApi::class.java))
+File("docs/API.md").writeText(markdown)
+```
+
+Hasil JSON mengikuti **OpenAPI 3.0.3** dan bisa dibuka langsung di:
+
+- Swagger Editor — <https://editor.swagger.io>
+- Postman (Import → OpenAPI 3.0)
+- Redoc / Swagger UI
+
+Markdown-nya berupa tabel:
+
+| Method | Path | Fungsi | Parameter | Response |
+|---|---|---|---|---|
+| `GET` | `/users/{id}` | `UserApi.getUser()` | `id` (path, wajib): Long | DemoUser |
+| `POST` | `/users` | `UserApi.createUser()` | `body` (body, wajib): DemoUser | DemoUser |
+
+Untuk dokumentasi model AI/agent (`@AiEnhanced`), tersedia `AutoMarkdownDocGenerator`.
+
+---
+
+## 10. Paginasi
+
+```kotlin
+val pager = Pager<Repo>(pageSize = 20) { page, size ->
+    when (val res = api.repos("wnr-code", page, mapOf("per_page" to size.toString()))) {
+        is WnrResponse.Success -> Page(
+            items = res.data,
+            page = page,
+            size = size,
+            hasMore = res.data.size == size
+        )
+        is WnrResponse.Error -> throw IllegalStateException(res.message)
+        WnrResponse.Loading -> error("tidak mungkin")
+    }
+}
+```
+
+Tiga cara pakai:
+
+```kotlin
+// 1) Satu halaman tertentu
+val halaman2 = pager.page(2)
+
+// 2) Aliran halaman (Flow) — ideal untuk UI "load more"
+pager.pages(startPage = 1, maxPages = 10).collect { page -> daftar += page.items }
+
+// 3) Ambil semuanya (hati-hati untuk dataset besar)
+val semua: List<Repo> = pager.all(maxPages = 50)
+```
+
+`pages()` berhenti otomatis bila `hasMore == false`, halaman kosong, atau `maxPages` tercapai,
+dan ikut berhenti bila coroutine dibatalkan (misal user keluar layar).
+
+---
+
+## 11. Mock & pengujian
+
+### MockEngine (baru 2.0.0)
+
+```kotlin
+WnrCoreConfig.enableMocking = true
+
+MockEngine.json("/users", """[{"id":1,"name":"Ani"}]""")
+MockEngine.json("/users/1", """{"id":1,"name":"Ani"}""")
+MockEngine.error("/login", status = 401, body = """{"message":"salah"}""", method = "POST")
+MockEngine.rule(path = "/sekali", body = """{"x":1}""", times = 1)
+MockEngine.rule(path = "/lambat", body = "{}", delayMs = 1_500)  // simulasi jaringan lambat
+
+val res = api.getUser(1)          // dijawab mock, tanpa jaringan
+
+MockEngine.takeRequests()          // List<RecordedCall> untuk assertion
+MockEngine.reset()                 // bersihkan sebelum test berikutnya
+```
+
+Bisa juga dipakai sebagai interceptor OkHttp pada client milik anda:
+
+```kotlin
+val client = OkHttpClient.Builder().addInterceptor(MockEngine.interceptor()).build()
+```
+
+Cocok untuk: demo tanpa backend, screenshot test, QA manual, menguji state error/loading.
+
+### Unit test biasa
+
+Tulis test terhadap lapisan repository dengan `runBlocking`; karena `WnrResponse` adalah
+data yang bisa dibandingkan, assertion-nya sederhana:
+
+```kotlin
+@Test
+fun `sukses mengembalikan user`() = runBlocking {
+    MockEngine.json("/users/7", """{"id":7,"name":"Ani"}""")
+    val res = api.getUser(7)
+    assertEquals(7, (res as WnrResponse.Success).data.id)
+}
+```
+
+Untuk integrasi jaringan nyata (server lokal), gunakan MockWebServer seperti pada
+`WnrClientTest` di repo ini.
+
+---
+
+## 12. Metrik & logging
+
+### Metrik
+
+```kotlin
+WnrCoreConfig.enableMetrics = true      // atau WnrMetrics.enabled = true
+
+// ... aplikasi berjalan ...
+
+val s = WnrMetrics.snapshot()
+println("total=${s.totalRequests} sukses=${s.success} gagal=${s.failure} retry=${s.retries}")
+println("rata-rata=${s.averageDurationMs}ms p95=${s.p95DurationMs}ms")
+println(s.endpoints["GET /users/{id}"])     // EndpointStats(count, success, failure, averageMs, maxMs)
+println(s.statusCodes)                      // {200=120, 404=3, 500=1}
+println(WnrMetrics.summary())               // satu baris siap log
+```
+
+Path dinamis dinormalisasi otomatis: `/users/123` dan `/users/456` dihitung sebagai
+`/users/{id}`, sehingga statistik tidak pecah menjadi ribuan kategori.
+
+### Logging
+
+```kotlin
+WnrCoreConfig.enableLogging = true
+WnrCoreConfig.redactSensitiveHeaders = true    // Authorization/Cookie disamarkan
+Logger.setSink { line -> Log.d("API", line) }  // arahkan ke logcat/logger anda
+```
+
+Default sink menulis ke stdout. Contoh output:
+
+```
+→ GET https://api.example.com/users?page=1
+← 200 OK (142 ms) {"id":1,...}
+```
+
+---
+
+## 13. Konfigurasi global
+
+`WnrCoreConfig` (semuanya `var`, atur sekali saat aplikasi start):
+
+| Properti | Default | Arti |
+|---|---|---|
+| `VERSION` | `"2.0.0"` | versi library (read-only) |
+| `enableLogging` | `false` | log semua request/response |
+| `debugMode` | `false` | log tambahan (rate limit, dsb.) |
+| `maxRetryCount` | `3` | retry default |
+| `connectTimeoutSeconds` | `20` | timeout koneksi |
+| `uploadTimeoutSeconds` | `60` | timeout upload |
+| `downloadTimeoutSeconds` | `60` | timeout baca body |
+| `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
+| `defaultHeaders` | `{}` | header untuk semua request |
+| `userAgent` | `wnr-core/2.0.0` | User-Agent default |
+| `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
+| `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |
+| `retryOnlyTransientErrors` | `true` | hanya retry error sementara |
+| `circuitBreakerEnabled` | `true` | aktifkan circuit breaker |
+| `circuitBreakerThreshold` | `5` | jumlah gagal sebelum sirkuit terbuka |
+| `retryInitialDelay` | `1000` | delay awal retry (ms) |
+| `retryBackoffMultiplier` | `2.0` | pengali backoff |
+| `circuitBreakerResetTimeMs` | `60000` | lama sirkuit terbuka sebelum dicoba lagi |
+| `enableMocking` | `false` | aktifkan `MockEngine` |
+| `enableMetrics` | `false` | aktifkan `WnrMetrics` |
+| `coalesceIdenticalRequests` | `true` | aktifkan penggabungan request |
+| `redactSensitiveHeaders` | `true` | samarkan header sensitif saat log |
+
+---
+
+## 14. Resep siap pakai (cookbook)
+
+### 14.1 Login + simpan token, lalu pakai untuk semua request
+
+```kotlin
+WnrCoreConfig.defaultHeaders["Accept"] = "application/json"
+
+val token = api.login(email, pass).getOrThrow().token
+TokenAuthInterceptor.setToken(token)    // → Authorization: Bearer <token>
+```
+
+### 14.2 Daftar + "load more" dengan Pager
+
+```kotlin
+private val pager = Pager<Repo>(20) { page, size -> api.repos("wnr-code", page) }
+
+fun loadMore() = viewModelScope.launch {
+    pager.pages(startPage = halamanSekarang + 1, maxPages = 1).collect { p ->
+        daftar += p.items
+        adaLagi = p.hasMore
+        halamanSekarang = p.page
+    }
+}
+```
+
+### 14.3 Pencarian dengan penggabungan request
+
+```kotlin
+suspend fun cari(q: String) = client.getCoalesced("/search", mapOf("q" to q))
+// debounce di UI (mis. 300ms) + coalescing di sini → server tidak dibanjiri
+```
+
+### 14.4 Pesan error yang ramah pengguna
+
+```kotlin
+fun WnrResponse<*>.pesanRamah(): String = when (this) {
+    is WnrResponse.Success -> ""
+    is WnrResponse.Error -> when (code) {
+        401 -> "Sesi berakhir, silakan login lagi."
+        404 -> "Data tidak ditemukan."
+        -1  -> "Tidak ada koneksi internet."
+        -999 -> "Server sedang sibuk, coba beberapa saat lagi."
+        in 500..599 -> "Server sedang bermasalah."
+        else -> message
+    }
+    WnrResponse.Loading -> "Memuat…"
+}
+```
+
+### 14.5 Unduh file besar di background (WorkManager)
+
+```kotlin
+class DownloadWorker(...) : CoroutineWorker(...) {
+    override suspend fun doWork(): Result {
+        val r = Downloader.download(client, url, target, DownloadOptions(expectedSha256 = sha))
+        return if (r is DownloadResult.Success) Result.success() else Result.retry()
+    }
+}
+```
+
+### 14.6 Buat SDK dari REST API
+
+```kotlin
+interface WnrApi {
+    @GET("/repos/{owner}/{repo}") suspend fun repo(@Path("owner") o: String, @Path("repo") r: String): WnrResponse<Repo>
+}
+
+class Sdk(private val api: WnrApi) {
+    suspend fun repo(o: String, r: String) = api.repo(o, r).map { it.toPublicModel() }
+}
+```
+
+### 14.7 Generate dokumentasi di CI
+
+```bash
+# jalankan unit test yang menulis openapi.json + API.md, lalu commit artifact-nya
+```
+
+### 14.8 Pipeline data
+
+```kotlin
+val pager = Pager<Order>(100) { page, size -> api.orders(page, size) }
+pager.pages().collect { page ->
+    page.items.forEach { order ->
+        val id = JsonQuery.long(JsonParser.toJson(order), "id")
+        println("order $id")
+    }
+}
+```
+
+---
+
+## 15. Pola arsitektur yang disarankan
+
+```
+UI (Compose/XML)
+   ↓ StateFlow<WnrResponse<T>>
+ViewModel
+   ↓ suspend
+Repository
+   ├── Api (interface beranotasi)      ← kontrak HTTP
+   ├── LocalCache (Room/DataStore)     ← opsional
+   └── WnrClient/MockEngine            ← transport
+```
+
+Aturan praktis:
+
+1. **Jangan** panggil `WnrClient` langsung dari UI.
+2. **Jangan** lempar `WnrResponse` ke domain jika anda butuh error handling berbeda — petakan
+   ke tipe domain di repository.
+3. **Satu** `WnrClient` per aplikasi; satu `WnrMetrics` global.
+4. Aktifkan `enableMocking` hanya di build debug/QA, jangan di release.
+5. Aktifkan `enableMetrics` saat QA/perf test; matikan di produksi bila tidak dipakai
+   (biayanya kecil, tapi tetap nol lebih baik).
+
+---
+
+## 16. Batasan & roadmap
+
+**Belum ada (jujur):**
+
+- Dukungan Kotlin Multiplatform (saat ini JVM/Android saja).
+- `@Streaming` untuk respons body besar (gunakan `Downloader` sebagai gantinya).
+- CallAdapter / ConverterFactory yang bisa di-plug.
+- Retry otomatis berbasis header `Retry-After` (masih manual).
+- Publikasi ke Maven Central (saat ini JitPack).
+- Gradle Wrapper di repo.
+
+**Kandidat berikutnya (2.1+):**
+
+- `Retry-After` + retry budget.
+- Structured log sink (JSON) untuk dikirim ke server log.
+- `@Streaming` + `@CacheControl`.
+- Dukungan KMP (expect/actual untuk engine).
+- Plugin Gradle untuk generate model saat build.
+
+---
+
+Kalau ada bagian yang belum jelas atau ingin fitur tertentu, buka issue di
+<https://github.com/wnr-code/wnr-core/issues>.

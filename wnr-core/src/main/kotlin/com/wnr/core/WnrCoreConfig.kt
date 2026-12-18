@@ -1,7 +1,7 @@
 /**
  * Nama File    : WnrCoreConfig.kt
- * Versi        : v2.2.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v3.0.0 (wnr-core 2.0.0)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Konfigurasi global tunggal untuk seluruh ekosistem WNR.
@@ -18,6 +18,9 @@ package com.wnr.core
 import okhttp3.Interceptor
 
 object WnrCoreConfig {
+
+    /** Versi library saat ini. */
+    const val VERSION: String = "2.0.0"
 
     // ===================== LOGGING =====================
     /** Aktifkan log request/response. Default MATI agar token/body tidak bocor ke log produksi. */
@@ -41,6 +44,9 @@ object WnrCoreConfig {
     /** Redaksi nilai header sensitif (Authorization, Cookie, ...) saat logging */
     var redactSensitiveHeaders: Boolean = true
 
+    /** User-Agent default yang dikirim setiap request (null = biarkan OkHttp). */
+    var userAgent: String? = "wnr-core/" + VERSION
+
     // ===================== TIMEOUT HTTP =====================
     /** Timeout koneksi (detik) */
     var connectTimeoutSeconds: Long = 20L
@@ -50,6 +56,9 @@ object WnrCoreConfig {
 
     /** Timeout download / baca body (detik) */
     var downloadTimeoutSeconds: Long = 60L
+
+    /** Timeout total satu call termasuk redirect/retry (0 = tanpa batas). */
+    var callTimeoutSeconds: Long = 0L
 
     // ===================== HEADER DEFAULT =====================
     /** Header default yang otomatis disisipkan ke semua request */
@@ -102,8 +111,18 @@ object WnrCoreConfig {
     var globalInterceptors: MutableList<Interceptor> = mutableListOf()
 
     // ===================== MOCK / TESTING / JSON =====================
-    /** Aktifkan response mock berdasarkan anotasi @Mockable (belum diimplementasikan) */
+    /** Aktifkan mesin mock (MockEngine) — lihat MockEngine.kt */
     var enableMocking: Boolean = false
+
+    // ===================== METRICS & COALESCING =====================
+    /** Catat metrik request (lihat WnrMetrics). Default mati. */
+    var enableMetrics: Boolean = false
+
+    /**
+     * Gabungkan request identik yang berjalan bersamaan menjadi satu panggilan
+     * jaringan (lihat RequestCoalescer). Default aktif.
+     */
+    var coalesceIdenticalRequests: Boolean = true
 
     /** Gunakan parser JSON custom (misal: Moshi/Gson adapter) */
     var useCustomJsonParser: Boolean = false

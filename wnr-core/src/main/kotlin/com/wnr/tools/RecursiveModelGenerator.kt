@@ -1,7 +1,7 @@
 /**
  * Nama File    : RecursiveModelGenerator.kt
  * Versi        : v3.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Generate banyak file data class dari JSON (satu class per file).

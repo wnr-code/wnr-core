@@ -1,7 +1,7 @@
 /**
  * Nama File    : WnrRequest.kt
  * Versi        : v2.2.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Builder modular untuk membuat permintaan HTTP secara fleksibel.

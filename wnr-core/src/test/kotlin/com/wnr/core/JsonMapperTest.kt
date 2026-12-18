@@ -1,7 +1,7 @@
 /**
  * Nama File    : JsonMapperTest.kt
  * Versi        : v3.0.0-StrictTestifyX
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Pengembang   : AEP
  * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *

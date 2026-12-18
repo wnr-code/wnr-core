@@ -1,7 +1,7 @@
 /**
  * Nama File    : FingerprintDatabase.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Penyimpanan fingerprint persisten berbasis file + cache memori.

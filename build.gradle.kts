@@ -1,16 +1,17 @@
 // =====================================================================
-// Root build file — wnr-core
-// Catatan audit: file ini SEBELUMNYA TIDAK ADA (dihapus di commit terakhir),
-// sehingga project tidak bisa di-build sama sekali.
+// Root build file — wnr-core 2.0.0
+//
+// Toolchain: Kotlin 2.1.x (JVM), Java 17.
+// Versi dependency diatur di gradle/libs.versions.toml.
 // =====================================================================
 
 plugins {
-    kotlin("jvm") version "1.9.24" apply false
+    alias(libs.plugins.kotlin.jvm) apply false
 }
 
 allprojects {
     group = "com.wnr"
-    version = "1.1.0"
+    version = "2.0.0"
 
     repositories {
         mavenCentral()

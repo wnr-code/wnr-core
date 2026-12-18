@@ -2,7 +2,7 @@
  * Nama File    : WnrResponseFunctionalExt.kt
  * Versi        : v2.1.0-DewaFlow
  * Dibuat Pada  : 08 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :

@@ -1,25 +1,26 @@
 /**
  * Nama File    : WnrClient.kt
- * Versi        : v1.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v2.0.0 (wnr-core 2.0.0)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
- * Client HTTP ringan berbasis OkHttp: GET/POST/PUT/PATCH/DELETE, upload & download
- * dengan progress, logging, retry, circuit breaker, dan anti-duplicate request.
+ * Client HTTP berbasis OkHttp: GET/POST/PUT/PATCH/DELETE, upload & download,
+ * logging, retry, circuit breaker, anti-duplicate, mock engine, metrik, dan
+ * penggabungan request identik.
  *
- * Catatan audit (2026-12):
- * - Memakai `WnrCoreConfig.uploadTimeoutSeconds/downloadTimeoutSeconds` yang dulu
- *   tidak ada (error kompilasi), plus timeout koneksi.
- * - Response/body selalu ditutup (`use {}`) → tidak ada kebocoran koneksi.
- * - Retry tidak lagi bertabrakan dengan anti-duplicate interceptor.
- * - URL dinormalisasi (`base/` + `/path` tidak lagi menjadi `//`).
- * - Ditambah `execute(Request)` agar proxy anotasi memakai client yang sama.
+ * Baru di 2.0.0:
+ * - HTTP cache (OkHttp Cache) opsional lewat `Builder.cache(dir, maxBytes)`
+ * - `callTimeout`, `User-Agent` default
+ * - `getCoalesced()` → request identik bersamaan dibagi satu panggilan
+ * - metrik otomatis (`WnrMetrics`) + dukungan `MockEngine`
+ * - `close()` untuk menutup dispatcher & koneksi
  */
 
 package com.wnr.core
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Cache
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Interceptor
@@ -35,7 +36,9 @@ import java.util.concurrent.TimeUnit
 class WnrClient internal constructor(
     baseUrl: String,
     private val enableLogging: Boolean,
-    extraInterceptors: List<Interceptor> = emptyList()
+    extraInterceptors: List<Interceptor> = emptyList(),
+    cacheDir: File? = null,
+    cacheSizeBytes: Long = DEFAULT_CACHE_SIZE
 ) {
 
     /** Base URL tanpa garis miring di akhir. */
@@ -44,10 +47,20 @@ class WnrClient internal constructor(
     /** Penanda request yang sedang di-retry, agar tidak diblokir anti-duplicate. */
     internal class RetryMarker
 
+    private val coalescer = RequestCoalescer()
+
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(WnrCoreConfig.connectTimeoutSeconds, TimeUnit.SECONDS)
         .readTimeout(WnrCoreConfig.downloadTimeoutSeconds, TimeUnit.SECONDS)
         .writeTimeout(WnrCoreConfig.uploadTimeoutSeconds, TimeUnit.SECONDS)
+        .apply {
+            if (WnrCoreConfig.callTimeoutSeconds > 0) {
+                callTimeout(WnrCoreConfig.callTimeoutSeconds, TimeUnit.SECONDS)
+            }
+            if (cacheDir != null) {
+                cache(Cache(cacheDir, cacheSizeBytes))
+            }
+        }
         .addInterceptor(TokenAuthInterceptor())
         .apply {
             if (WnrCoreConfig.rejectDuplicateRequest) {
@@ -62,26 +75,41 @@ class WnrClient internal constructor(
 
     // ============================== PUBLIC API ==============================
 
-    /** GET */
+    /** GET. */
     suspend fun get(endpoint: String, query: Map<String, String> = emptyMap()): WnrResponse<String> {
         val builder = Request.Builder().url(urlFor(endpoint, query)).get()
         injectDefaultHeaders(builder)
         return executeWithPolicy(builder.build())
     }
 
-    /** POST dengan body JSON */
-    suspend fun post(endpoint: String, jsonBody: String): WnrResponse<String> =
-        send("POST", endpoint, jsonBody)
+    /**
+     * GET dengan penggabungan request identik yang berjalan bersamaan.
+     * 10 pemanggil bersamaan → 1 request jaringan.
+     */
+    suspend fun getCoalesced(
+        endpoint: String,
+        query: Map<String, String> = emptyMap()
+    ): WnrResponse<String> {
+        val url = urlFor(endpoint, query)
+        if (!WnrCoreConfig.coalesceIdenticalRequests) return get(endpoint, query)
 
-    /** PUT dengan body JSON */
-    suspend fun put(endpoint: String, jsonBody: String): WnrResponse<String> =
-        send("PUT", endpoint, jsonBody)
+        return coalescer.execute("GET $url") {
+            val builder = Request.Builder().url(url).get()
+            injectDefaultHeaders(builder)
+            executeWithPolicy(builder.build())
+        }
+    }
 
-    /** PATCH dengan body JSON */
-    suspend fun patch(endpoint: String, jsonBody: String): WnrResponse<String> =
-        send("PATCH", endpoint, jsonBody)
+    /** POST dengan body JSON. */
+    suspend fun post(endpoint: String, jsonBody: String): WnrResponse<String> = send("POST", endpoint, jsonBody)
 
-    /** DELETE (body opsional) */
+    /** PUT dengan body JSON. */
+    suspend fun put(endpoint: String, jsonBody: String): WnrResponse<String> = send("PUT", endpoint, jsonBody)
+
+    /** PATCH dengan body JSON. */
+    suspend fun patch(endpoint: String, jsonBody: String): WnrResponse<String> = send("PATCH", endpoint, jsonBody)
+
+    /** DELETE (body opsional). */
     suspend fun delete(endpoint: String, jsonBody: String? = null): WnrResponse<String> {
         val body = jsonBody?.toRequestBody(JSON)
         val builder = Request.Builder().url(urlFor(endpoint)).apply {
@@ -92,14 +120,13 @@ class WnrClient internal constructor(
     }
 
     /**
-     * Eksekusi request yang sudah dibangun (dipakai oleh WnrClientBuilder / proxy anotasi).
-     * Retry + CircuitBreaker diterapkan di sini.
+     * Eksekusi request yang sudah dibangun (dipakai proxy anotasi).
+     * Retry + circuit breaker + mock + metrik diterapkan di sini.
      */
     suspend fun execute(
         request: Request,
         retryManagerOverride: RetryManager? = null
     ): WnrResponse<String> {
-        // Sisipkan global header tanpa menimpa header yang sudah di-set pemanggil.
         val builder = request.newBuilder()
         WnrCoreConfig.defaultHeaders.forEach { (key, value) ->
             if (request.header(key) == null) builder.header(key, value)
@@ -107,9 +134,7 @@ class WnrClient internal constructor(
         return executeWithPolicy(builder.build(), retryManagerOverride)
     }
 
-    /**
-     * Upload file dengan progress.
-     */
+    /** Upload file dengan progress. */
     suspend fun uploadFile(
         endpoint: String,
         file: File,
@@ -124,7 +149,7 @@ class WnrClient internal constructor(
 
     /**
      * Download file dengan progress ke [outputFile].
-     * @return [Call] agar bisa dibatalkan (`call.cancel()`).
+     * @return [Call] agar bisa dibatalkan (`call.cancel()`)
      */
     fun download(url: String, outputFile: File, listener: DownloadListener): Call {
         val fullUrl = urlFor(url)
@@ -188,11 +213,21 @@ class WnrClient internal constructor(
         return call
     }
 
-    /** Matikan dispatcher & koneksi (panggil saat aplikasi/service berhenti). */
-    fun shutdown() {
+    /** Metrik milik client ini (agregat dengan client lain, lihat WnrMetrics). */
+    fun metrics(): MetricsSnapshot = WnrMetrics.snapshot()
+
+    /** Tutup dispatcher & koneksi (panggil saat aplikasi/service berhenti). */
+    fun close() {
         httpClient.dispatcher.executorService.shutdown()
         httpClient.connectionPool.evictAll()
+        httpClient.cache?.close()
     }
+
+    /** Alias lama. */
+    fun shutdown() = close()
+
+    /** Statistik penggabungan request (berapa pemanggil menumpang request lain). */
+    fun coalescedJoins(): Long = coalescer.joinedRequests()
 
     // ============================ INTERNAL HELPER ============================
 
@@ -203,8 +238,18 @@ class WnrClient internal constructor(
         return executeWithPolicy(builder.build())
     }
 
-    /** Satu eksekusi HTTP tanpa retry. */
+    /** Satu eksekusi HTTP tanpa retry (mock & log diterapkan di sini). */
     private suspend fun executeRaw(request: Request): WnrResponse<String> = withContext(Dispatchers.IO) {
+        if (WnrCoreConfig.enableMocking) {
+            MockEngine.respond(request)?.let { (status, body) ->
+                return@withContext if (status in 200..299) {
+                    WnrResponse.Success(body)
+                } else {
+                    WnrResponse.Error(status, body)
+                }
+            }
+        }
+
         val start = System.currentTimeMillis()
         try {
             httpClient.newCall(request).execute().use { response ->
@@ -226,16 +271,18 @@ class WnrClient internal constructor(
         }
     }
 
-    /** Retry + circuit breaker. */
+    /** Retry + circuit breaker + metrik. */
     private suspend fun executeWithPolicy(
         request: Request,
         retryManagerOverride: RetryManager? = null
     ): WnrResponse<String> {
         val manager = retryManagerOverride ?: retryManager
-        return CircuitBreaker.run {
-            var attempt = 0
+        val startedAt = System.currentTimeMillis()
+        var attempts = 0
+
+        val result = CircuitBreaker.run {
             manager.executeWithRetry {
-                val attemptRequest = if (attempt++ == 0) {
+                val attemptRequest = if (attempts++ == 0) {
                     request
                 } else {
                     request.newBuilder().tag(RetryMarker::class.java, RetryMarker()).build()
@@ -243,6 +290,23 @@ class WnrClient internal constructor(
                 executeRaw(attemptRequest)
             }
         }
+
+        if (WnrCoreConfig.enableMetrics) {
+            val code = when (result) {
+                is WnrResponse.Success -> 200
+                is WnrResponse.Error -> result.code
+                WnrResponse.Loading -> 0
+            }
+            WnrMetrics.record(
+                method = request.method,
+                endpoint = request.url.encodedPath(),
+                code = code,
+                durationMs = System.currentTimeMillis() - startedAt,
+                attempts = attempts.coerceAtLeast(1)
+            )
+        }
+
+        return result
     }
 
     /**
@@ -264,14 +328,17 @@ class WnrClient internal constructor(
         return base + separator + encoded
     }
 
+    /** Encode query value sesuai RFC 3986 (spasi → %20, bukan +). */
     private fun encode(value: String): String =
-        java.net.URLEncoder.encode(value, "UTF-8")
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    /** Menyisipkan global header dari config */
+    /** Menyisipkan global header dari config (tanpa menimpa header request). */
     private fun injectDefaultHeaders(builder: Request.Builder) {
         WnrCoreConfig.defaultHeaders.forEach { (key, value) ->
             builder.header(key, value)
         }
+        val agent = WnrCoreConfig.userAgent
+        if (!agent.isNullOrBlank()) builder.header("User-Agent", agent)
     }
 
     // ========================== BUILDER DSL ===========================
@@ -280,21 +347,35 @@ class WnrClient internal constructor(
         private var baseUrl: String = ""
         private var enableLogging: Boolean = WnrCoreConfig.enableLogging
         private val interceptors = mutableListOf<Interceptor>()
+        private var cacheDir: File? = null
+        private var cacheSizeBytes: Long = DEFAULT_CACHE_SIZE
 
         fun baseUrl(url: String) = apply { this.baseUrl = url }
         fun enableLogging(enable: Boolean) = apply { this.enableLogging = enable }
         fun addInterceptor(interceptor: Interceptor) = apply { interceptors.add(interceptor) }
+
+        /** Aktifkan HTTP cache OkHttp (GET) di folder tertentu. */
+        fun cache(dir: File, maxSizeBytes: Long = DEFAULT_CACHE_SIZE) = apply {
+            this.cacheDir = dir
+            this.cacheSizeBytes = maxSizeBytes
+        }
+
+        /** Batasi laju request per detik memakai token bucket. */
+        fun rateLimit(requestsPerSecond: Int, burst: Int = requestsPerSecond) = apply {
+            addInterceptor(RateLimitInterceptor(TokenBucket(burst, requestsPerSecond.toDouble())))
+        }
 
         fun build(): WnrClient {
             require(baseUrl.isNotBlank()) { "Base URL tidak boleh kosong!" }
             require(baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
                 "Base URL harus diawali http:// atau https:// (ditemukan: $baseUrl)"
             }
-            return WnrClient(baseUrl, enableLogging, interceptors.toList())
+            return WnrClient(baseUrl, enableLogging, interceptors.toList(), cacheDir, cacheSizeBytes)
         }
     }
 
-    private companion object {
+    internal companion object {
         val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
+        const val DEFAULT_CACHE_SIZE = 10L * 1024 * 1024
     }
 }

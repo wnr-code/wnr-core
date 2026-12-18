@@ -1,7 +1,7 @@
 /**
  * Nama File    : DownloadHelper.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Utilitas global untuk mengunduh file ke storage lokal dengan progress.

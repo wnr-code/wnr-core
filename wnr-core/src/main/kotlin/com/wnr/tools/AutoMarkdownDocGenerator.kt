@@ -3,7 +3,7 @@
  * Versi        : v2.1.0-FinalMarkdownX
  * Dibuat Pada  : 10 April 2025
  * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
- * Pengembang   : AEP (https://wnr.app)
+ * Pengembang   : AEP (https://github.com/wnr-code)
  * Engine AI    : wnr-intelli-AEP
  *
  * Deskripsi    :
@@ -14,7 +14,7 @@
  * - Pipeline CI/CD AI Trace / Audit Tooling
  *
  * Output akhir berupa file Markdown dengan struktur profesional dan siap publish.
- * Powered by SmartScan AI Engine · Kotlin 2.x · https://wnr.app
+ * Powered by SmartScan AI Engine · Kotlin 2.x · https://github.com/wnr-code
  */
 
  package com.wnr.tools
@@ -41,13 +41,13 @@
          builder.appendLine("╔═════════════════════════════════════════════╗")
          builder.appendLine("║      📄 Auto AI Doc Generator (WNR-AEP)     ║")
          builder.appendLine("║     SmartScan AI Engine · Kotlin 2.x       ║")
-         builder.appendLine("║         https://wnr.app · by AEP           ║")
+         builder.appendLine("║         https://github.com/wnr-code · by AEP           ║")
          builder.appendLine("╚═════════════════════════════════════════════╝")
          builder.appendLine("```")
          builder.appendLine()
          builder.appendLine("# 📌 Dokumentasi Fungsi AI (Auto-Generated)")
          builder.appendLine("> Dihasilkan otomatis oleh `wnr-intelli-AEP` engine · Kotlin 2.x+")
-         builder.appendLine("> Powered by AEP – [https://wnr.app](https://wnr.app)")
+         builder.appendLine("> Powered by AEP – [https://github.com/wnr-code](https://github.com/wnr-code)")
          builder.appendLine()
  
          daftarClass.forEach { cls ->
@@ -69,7 +69,7 @@
  
          builder.appendLine("---")
          builder.appendLine("✅ *Dokumentasi ini dihasilkan otomatis oleh `AutoMarkdownDocGenerator.kt`*")
-         builder.appendLine("🔗 Powered by **wnr-intelli-AEP** | [https://wnr.app](https://wnr.app)")
+         builder.appendLine("🔗 Powered by **wnr-intelli-AEP** | [https://github.com/wnr-code](https://github.com/wnr-code)")
          builder.appendLine("🕓 Tanggal Generate: ${java.time.LocalDate.now()}\n")
  
          outputFile.writeText(builder.toString())

@@ -1,7 +1,7 @@
 /**
  * Nama File    : RequestHistoryTracker.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Pelacak fingerprint request in-memory untuk deteksi duplikat.

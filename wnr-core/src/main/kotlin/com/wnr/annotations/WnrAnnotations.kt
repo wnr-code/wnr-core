@@ -1,7 +1,7 @@
 /**
  * Nama File    : WnrAnnotations.kt
- * Versi        : v3.2.0 - Infinity+ Kotlin Annotation Kit
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v4.0.0 - Developer Kit (Kotlin 2.x)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
@@ -62,6 +62,32 @@
  @Target(AnnotationTarget.VALUE_PARAMETER)
  @Retention(AnnotationRetention.RUNTIME)
  annotation class Part(val name: String)
+
+ // ============================ MAP / BULK PARAMETER (v2.0.0) ============================
+ /** Semua isi Map dikirim sebagai query parameter. */
+ @Target(AnnotationTarget.VALUE_PARAMETER)
+ @Retention(AnnotationRetention.RUNTIME)
+ annotation class QueryMap
+
+ /** Semua isi Map dikirim sebagai form field (`@FormUrlEncoded`). */
+ @Target(AnnotationTarget.VALUE_PARAMETER)
+ @Retention(AnnotationRetention.RUNTIME)
+ annotation class FieldMap
+
+ /** Semua isi Map dikirim sebagai header. */
+ @Target(AnnotationTarget.VALUE_PARAMETER)
+ @Retention(AnnotationRetention.RUNTIME)
+ annotation class HeaderMap
+
+ /** Parameter berisi URL/path lengkap (menimpa path anotasi). */
+ @Target(AnnotationTarget.VALUE_PARAMETER)
+ @Retention(AnnotationRetention.RUNTIME)
+ annotation class Url
+
+ /** Tandai request aman diulang (idempotent) — dipakai retry & coalescing. */
+ @Target(AnnotationTarget.FUNCTION)
+ @Retention(AnnotationRetention.RUNTIME)
+ annotation class Idempotent
  
  @Target(AnnotationTarget.FUNCTION)
  @Retention(AnnotationRetention.RUNTIME)

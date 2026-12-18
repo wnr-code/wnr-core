@@ -1,7 +1,7 @@
 /**
  * Nama File    : RequestFingerprint.kt
  * Versi        : v2.1.0-AuditFix
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
  * Pembuat fingerprint unik dari HTTP request (SHA-256 / HMAC-SHA256).
