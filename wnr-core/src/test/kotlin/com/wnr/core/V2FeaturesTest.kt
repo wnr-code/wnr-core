@@ -60,7 +60,7 @@ class V2FeaturesTest {
     // ==================== 2. COALESCING ====================
 
     @Test
-    fun coalescer_menggabungkanRequestBersamaan() = runBlocking {
+    fun coalescer_menggabungkanRequestBersamaan(): Unit = runBlocking {
         val coalescer = RequestCoalescer()
         var eksekusi = 0
 
@@ -82,7 +82,7 @@ class V2FeaturesTest {
     // ==================== 3. PAGINATION ====================
 
     @Test
-    fun pager_mengambilSemuaHalaman() = runBlocking {
+    fun pager_mengambilSemuaHalaman(): Unit = runBlocking {
         val total = 25
         val pager = Pager<Int>(pageSize = 10) { page, size ->
             val from = (page - 1) * size
@@ -98,7 +98,7 @@ class V2FeaturesTest {
     }
 
     @Test
-    fun pager_flowBerhentiSaatHasilKosong() = runBlocking {
+    fun pager_flowBerhentiSaatHasilKosong(): Unit = runBlocking {
         val pager = Pager<String>(pageSize = 2) { page, _ ->
             Page(
                 items = if (page == 1) listOf("a", "b") else emptyList(),

@@ -80,7 +80,7 @@ class AuditFuncTest {
     // ============ F-01: RequestCoalescer tidak nyangkut setelah dibatalkan ============
 
     @Test
-    fun coalescer_slotDibebaskanSaatPemilikDibatalkan() = runBlocking {
+    fun coalescer_slotDibebaskanSaatPemilikDibatalkan(): Unit = runBlocking {
         val coalescer = RequestCoalescer()
         val mulai = CompletableDeferred<Unit>()
 
@@ -213,7 +213,7 @@ class AuditFuncTest {
     // ============ F-06: metrik mencatat kode status asli ============
 
     @Test
-    fun metrics_mencatatKodeStatusAsli() = runBlocking {
+    fun metrics_mencatatKodeStatusAsli(): Unit = runBlocking {
         WnrCoreConfig.enableMocking = true
         WnrCoreConfig.enableMetrics = true
         WnrCoreConfig.enableRetry = false
@@ -260,7 +260,7 @@ class AuditFuncTest {
     // ============ F-08: pembatalan coroutine tidak ditelan ============
 
     @Test
-    fun adaptCall_pembatalanTetapPembatalan() = runBlocking {
+    fun adaptCall_pembatalanTetapPembatalan(): Unit = runBlocking {
         assertFailsWith<CancellationException> {
             WnrCallAdapter.adaptCall(WnrResponse::class.java) {
                 throw CancellationException("dibatalkan pemanggil")

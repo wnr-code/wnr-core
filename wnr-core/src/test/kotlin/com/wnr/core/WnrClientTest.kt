@@ -61,7 +61,7 @@ class WnrClientTest {
             .build()
 
     @Test
-    fun `get mengembalikan body saat sukses`() = runBlocking {
+    fun `get mengembalikan body saat sukses`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
 
         val response = newClient().get("/ping")
@@ -73,7 +73,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `kode error http dikembalikan sebagai WnrResponse Error`() = runBlocking {
+    fun `kode error http dikembalikan sebagai WnrResponse Error`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404).setBody("tidak ada"))
 
         val response = newClient().get("/hilang")
@@ -83,7 +83,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `post mengirim body json`() = runBlocking {
+    fun `post mengirim body json`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":9}"""))
 
         val response = newClient().post("/users", """{"name":"Ani"}""")
@@ -95,7 +95,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `header default ikut terkirim`() = runBlocking {
+    fun `header default ikut terkirim`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
         WnrCoreConfig.defaultHeaders["X-App"] = "wnr-core"
 
@@ -105,7 +105,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `kelas error koneksi menjadi kode -1`() = runBlocking {
+    fun `kelas error koneksi menjadi kode -1`(): Unit = runBlocking {
         server.shutdown() // port mati
 
         val response = newClient().get("/whatever")
@@ -115,7 +115,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `proxy anotasi mendukung suspend fun`() = runBlocking {
+    fun `proxy anotasi mendukung suspend fun`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"msg":"hai"}"""))
         val api = WnrClientBuilder.build<TestApi>(server.url("/").toString())
 
@@ -138,7 +138,7 @@ class WnrClientTest {
     }
 
     @Test
-    fun `flow mengirim satu emisi`() = runBlocking {
+    fun `flow mengirim satu emisi`(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody("flow"))
         val api = WnrClientBuilder.build<FlowApi>(server.url("/").toString())
 

@@ -25,7 +25,7 @@ class RetryManagerTest {
     }
 
     @Test
-    fun `sukses di percobaan pertama tidak melakukan retry`() = runBlocking {
+    fun `sukses di percobaan pertama tidak melakukan retry`(): Unit = runBlocking {
         var calls = 0
         val result = RetryManager(maxRetry = 3, initialDelay = 1).executeWithRetry {
             calls++
@@ -37,7 +37,7 @@ class RetryManagerTest {
     }
 
     @Test
-    fun `gagal terus berhenti setelah maxRetry`() = runBlocking {
+    fun `gagal terus berhenti setelah maxRetry`(): Unit = runBlocking {
         var calls = 0
         val result = RetryManager(maxRetry = 3, initialDelay = 1).executeWithRetry<String> {
             calls++
@@ -50,7 +50,7 @@ class RetryManagerTest {
     }
 
     @Test
-    fun `error 4xx tidak di-retry`() = runBlocking {
+    fun `error 4xx tidak di-retry`(): Unit = runBlocking {
         var calls = 0
         val result = RetryManager(maxRetry = 5, initialDelay = 1).executeWithRetry<String> {
             calls++
@@ -62,7 +62,7 @@ class RetryManagerTest {
     }
 
     @Test
-    fun `error 5xx di-retry sampai sukses`() = runBlocking {
+    fun `error 5xx di-retry sampai sukses`(): Unit = runBlocking {
         var calls = 0
         val result = RetryManager(maxRetry = 3, initialDelay = 1).executeWithRetry {
             calls++
@@ -74,7 +74,7 @@ class RetryManagerTest {
     }
 
     @Test
-    fun `enableRetry false membuat satu percobaan saja`() = runBlocking {
+    fun `enableRetry false membuat satu percobaan saja`(): Unit = runBlocking {
         WnrCoreConfig.enableRetry = false
         var calls = 0
 
