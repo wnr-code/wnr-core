@@ -107,18 +107,73 @@ object JsonValidator {
                 return@forEach
             }
 
-            // Validasi nested object / list of object
-            val nestedClass = (param.type.classifier as? KClass<*>)?.takeIf { it.primaryConstructor != null }
-            if (nestedClass != null && value.isJsonObject && !isPrimitive(nestedClass)) {
-                validateElement(nestedClass, value, "$path.$jsonName", errors)
+            // Validasi nested object / list / map.
+            // Audit 2.3.0 (D-04): dulu elemen `List<*>` / `List<Any>` / `Map<String, …>`
+            // bisa diperlakukan sebagai model → muncul error palsu ("harus JSON object"),
+            // sementara tipe elemen primitif tidak pernah dicek (false negative).
+            val classifier = param.type.classifier as? KClass<*>
+            if (value.isJsonObject && classifier != null &&
+                classifier != Map::class && classifier != Any::class &&
+                !isPrimitive(classifier) && classifier.primaryConstructor != null
+            ) {
+                validateElement(classifier, value, "$path.$jsonName", errors)
+            }
+            if (value.isJsonObject && classifier == Map::class) {
+                validateMapValues(param.type, value.asJsonObject, "$path.$jsonName", errors)
             }
             if (value.isJsonArray) {
-                val listClass = param.type.arguments.firstOrNull()?.type?.classifier as? KClass<*>
-                if (listClass != null && listClass.primaryConstructor != null && !isPrimitive(listClass)) {
-                    value.asJsonArray.forEachIndexed { index, child ->
-                        validateElement(listClass, child, "$path.$jsonName[$index]", errors)
-                    }
+                validateArrayElements(param.type, value.asJsonArray, "$path.$jsonName", errors)
+            }
+        }
+    }
+
+    /** Validasi elemen array terhadap tipe generik (List<T>/Set<T>/Collection<T>). */
+    private fun validateArrayElements(
+        declared: KType,
+        array: com.google.gson.JsonArray,
+        path: String,
+        errors: MutableList<String>
+    ) {
+        val elementType = declared.arguments.firstOrNull()?.type ?: return   // List<*> → dilewati
+        val elementClass = elementType.classifier as? KClass<*> ?: return
+        if (elementClass == Any::class || elementClass == Map::class ||
+            elementClass == List::class || elementClass == Set::class
+        ) return
+
+        array.forEachIndexed { index, child ->
+            if (elementType.isMarkedNullable && child.isJsonNull) return@forEachIndexed
+            if (isPrimitive(elementClass)) {
+                val message = checkType(elementType, child, "$path[$index]")
+                if (message != null) errors.add(message)
+            } else if (elementClass.primaryConstructor != null) {
+                if (child.isJsonObject) {
+                    validateElement(elementClass, child, "$path[$index]", errors)
+                } else {
+                    // Audit 2.3.0: elemen list yang bukan object dulu dilewati diam-diam.
+                    errors.add("❌ $path[$index]: harus JSON object untuk ${elementClass.simpleName}")
                 }
+            }
+        }
+    }
+
+    /** Validasi nilai Map<String, T> bila tipe nilainya diketahui. */
+    private fun validateMapValues(
+        declared: KType,
+        obj: com.google.gson.JsonObject,
+        path: String,
+        errors: MutableList<String>
+    ) {
+        val valueType = declared.arguments.getOrNull(1)?.type ?: return
+        val valueClass = valueType.classifier as? KClass<*> ?: return
+        if (valueClass == Any::class) return
+
+        obj.entrySet().forEach { (key, child) ->
+            if (valueType.isMarkedNullable && child.isJsonNull) return@forEach
+            if (isPrimitive(valueClass) && valueClass != Any::class) {
+                val message = checkType(valueType, child, "$path.$key")
+                if (message != null) errors.add(message)
+            } else if (child.isJsonObject && valueClass.primaryConstructor != null) {
+                validateElement(valueClass, child, "$path.$key", errors)
             }
         }
     }

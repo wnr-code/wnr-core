@@ -27,11 +27,42 @@ import java.io.IOException
 
 object DownloadHelper {
 
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(WnrCoreConfig.connectTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(WnrCoreConfig.downloadTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
+    private val clientLock = Any()
+
+    @Volatile
+    private var cachedClient: OkHttpClient? = null
+
+    @Volatile
+    private var cachedKey: Pair<Long, Long>? = null
+
+    /**
+     * Client dibangun ulang bila `connectTimeoutSeconds`/`downloadTimeoutSeconds` berubah.
+     *
+     * Audit 2.3.0 (D-06): dulu memakai `by lazy` sehingga nilai config yang diubah
+     * setelah pemanggilan pertama **diabaikan selamanya** (timeout lama tetap dipakai).
+     */
+    private fun client(): OkHttpClient {
+        val key = WnrCoreConfig.connectTimeoutSeconds to WnrCoreConfig.downloadTimeoutSeconds
+        cachedClient?.let { if (cachedKey == key) return it }
+        synchronized(clientLock) {
+            val current = cachedClient
+            if (current != null && cachedKey == key) return current
+            val built = OkHttpClient.Builder()
+                .connectTimeout(WnrCoreConfig.connectTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(WnrCoreConfig.downloadTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            cachedClient = built
+            cachedKey = key
+            return built
+        }
+    }
+
+    /** Paksa pembuatan ulang client pada unduhan berikutnya. */
+    fun invalidateClient() {
+        synchronized(clientLock) {
+            cachedClient = null
+            cachedKey = null
+        }
     }
 
     /**
@@ -47,7 +78,7 @@ object DownloadHelper {
         listener?.onStart(url)
         try {
             val request = Request.Builder().url(url).get().build()
-            client.newCall(request).execute().use { response ->
+            client().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     listener?.onError("Server error: ${response.code}")
                     return@withContext false
@@ -92,7 +123,7 @@ object DownloadHelper {
         listener: DownloadListener
     ): Call {
         val request = Request.Builder().url(url).get().build()
-        val call = client.newCall(request)
+        val call = client().newCall(request)
         listener.onStart(url)
 
         call.enqueue(object : Callback {

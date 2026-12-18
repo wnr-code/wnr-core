@@ -1,7 +1,11 @@
-# 📊 Status Fitur WNR Core 2.2.0
+# 📊 Status Fitur WNR Core 2.3.0
 
-🔧 Versi: `2.2.0` · Diperbarui: 18 Desember 2026
+🔧 Versi: `2.3.0` · Diperbarui: 18 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
+
+> **2.3.0**: OkHttp **5.5.1**, Gson **2.15.0**, coroutines **1.11.0**, serialization **1.13.0**.
+> Tujuh defect audit (D-01…D-07) sudah diperbaiki + 15 test regresi baru
+> (118 test lulus). Rincian: [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md).
 
 ---
 
@@ -11,9 +15,9 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 |---|---|---|---|
 | GET/POST/PUT/PATCH/DELETE | ✅ | `WnrClient` | timeout & logging bawaan |
 | Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
-| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.2.0`, tidak menimpa UA pemanggil |
+| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.3.0`, tidak menimpa UA pemanggil |
 | HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
-| Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | `tryAcquireWaiting` + `rejectedRequests()`; clock bisa di-inject |
+| Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | `tryAcquireWaiting` + `rejectedRequests()`; clock bisa di-inject; **ada test** sejak 2.3.0 |
 | Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | klaim slot atomik; 24 pemanggil paralel → 1 request (400 putaran, 0 dobel) |
 | Timeout total per call | ✅ | `WnrCoreConfig.callTimeoutSeconds` | 0 = tanpa batas |
 | `close()` / shutdown | ✅ | `WnrClient.close()` | dispatcher + pool + cache |
@@ -136,12 +140,12 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 
 ## Ringkasan angka
 
-- Kelas terkompilasi: **320** (annotations 76 · core 109 · tools 24 · test 104 · sample 7)
-- Unit test: **94 lulus, 0 gagal** (12 kelas)
+- Kelas terkompilasi: **326** (annotations 76 · core 115 · tools 24 · test 104 · sample 7)
+- Unit test: **118 lulus, 0 gagal** (14 kelas, termasuk `Audit3Test` 15 test)
 - Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
 - Error kompilasi: **0** (baseline sebelum audit: 118)
 - Akses `internal` lintas modul: **0** · kelas duplikat: **0**
 
 Cara memverifikasi sendiri: lihat **Verifikasi** di [`README.md`](README.md),
-audit rilis ini di [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md), riwayat fitur tiap versi di
+audit rilis ini di [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md), riwayat fitur tiap versi di
 [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md), dan audit besar 1.1.0 di [`AUDIT_REPORT.md`](AUDIT_REPORT.md).

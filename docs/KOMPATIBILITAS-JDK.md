@@ -1,4 +1,4 @@
-# ☕ Kompatibilitas JDK — wnr-core 2.2.0
+# ☕ Kompatibilitas JDK — wnr-core 2.2.0 / 2.3.0
 
 Dokumen ini menjawab satu pertanyaan: **versi JDK datang dari mana, dan JDK mana yang
 didukung?** Semua angka di sini diambil dari sumber resmi (tabel kompatibilitas Gradle &
@@ -140,9 +140,9 @@ Environment audit: **tanpa** akses `services.gradle.org` dan Maven Central, dan 
 | Kotlin 2.5.0 minimum Gradle | ✅ dibaca dari source KGP `v2.5.0` |
 | `JvmTarget` 2.5.0 mendukung 17/21/25/27 | ✅ dibaca dari `JvmTarget.kt` + diuji `kotlinc` (class 61/65/69/71) |
 | Wrapper jar 9.9.4 | ✅ diunduh dari tag `gradle/gradle v9.9.4`, manifest & `Main-Class` diverifikasi |
-| Kompilasi seluruh source + test dengan **Kotlin 2.5.0** di **JDK 25** | ✅ 0 error (annotations 76, core 112, tools 24, sample 7, test 96 + 8 class) |
+| Kompilasi seluruh source + test dengan **Kotlin 2.5.0** di **JDK 25** | ✅ 0 error (annotations 76, core **115**, tools 24, sample 7, test **14 kelas / 118 test**) |
 | Menjalankan `./gradlew build` | ❌ tidak bisa (Gradle & dependency tidak bisa diunduh) |
-| Menjalankan unit test sungguhan | ❌ stub Gson/OkHttp hanya untuk kompilasi — hasil runtime tidak bermakna |
+| Menjalankan unit test | 🟡 118 test lulus memakai stub semi-fungsional (parser JSON & binding refleksi nyata); bukan library asli |
 | Kompilasi di **JDK 27** | ❌ JDK 27 tidak tersedia di sandbox |
 
 Kesimpulan jujur: perubahan ini **berbasis fakta resmi + kompilasi nyata**, tetapi

@@ -6,6 +6,74 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.3.0] — 2026-12-18
+
+Rilis **upgrade dependensi + audit perbaikan**. Semua perubahan **backward-compatible**:
+tidak ada API publik yang dihapus atau diubah signaturnya; yang ditambah hanya
+fungsi/kapabilitas baru (lihat bagian *Ditambahkan*).
+
+### Diubah (dependensi & plugin)
+
+| Komponen | Sebelum | Sesudah | Catatan |
+|---|---|---|---|
+| OkHttp (+ mockwebserver) | 4.12.0 | **5.5.1** | `Response.body` kini **non-null**; MockWebServer koordinat baru (`mockwebserver3`) tersedia, artefak lama tetap dipakai agar test kompatibel |
+| Gson | 2.10.1 | **2.15.0** | parsing lebih ketat (BOM, digit non-ASCII, surrogate), `Map` default `LinkedHashMap` |
+| kotlinx-coroutines | 1.7.3 | **1.11.0** | stabil terbaru; 1.12.0 masih RC dan **breaking** (`NonCancellable` → `nonCancellable`, `await` → `consume`) sehingga sengaja tidak dipakai |
+| kotlinx-serialization-json | 1.6.3 | **1.13.0** | 1.13.0 mengembalikan perilaku exception 1.11.x (1.12.0 sempat breaking) |
+| Kotlin plugin | 2.5.0 | 2.5.0 | sudah terbaru |
+| JUnit 4 | 4.13.2 | 4.13.2 | rilis final; tidak ada jalur upgrade di JUnit 4 |
+
+### Diperbaiki (audit 2.3.0)
+
+Rincian lengkap + bukti: **[docs/AUDIT-2.3.0.md](docs/AUDIT-2.3.0.md)**.
+
+- **D-01** `AntiDuplicateInterceptor` bisa **memblokir upload berbeda**. Body
+  streaming/one-shot tidak dapat dibaca tanpa merusak request, dan semua body seperti
+  itu dulu memakai penanda fingerprint yang sama. Sekarang fingerprint body yang tidak
+  terbaca menghasilkan `null` (`RequestFingerprint.fromOrNull`) dan pengecekan duplikat
+  **dilewati**, bukan salah blokir. `RequestFingerprint.from` tetap ada (dengan penanda
+  unik berbasis `contentLength`) untuk kompatibilitas.
+- **D-02** `RequestHistoryTracker` hanya membersihkan entri kedaluwarsa di `add()`,
+  sehingga `size()`/`getAll()`/`exists()` bisa melaporkan data basi bila aplikasi hanya
+  membaca. Pembersihan kini juga terjadi di `exists()`, `size()`, dan `getAll()`.
+- **D-03** `JsonParser.isValidJson` memakai parser Gson yang **lenient**: `{nama:"Ani"}`,
+  `{'a':1}`, `01`, dan `{"a":1} xyz` dianggap valid. Diganti validator ketat RFC 8259
+  baru (`JsonSyntax`, tanpa dependensi) yang juga membatasi kedalaman 512.
+- **D-04** `JsonValidator` memberi **false positive/false negative** pada list bertipe
+  generik (`List<*>`, `List<Any>`, `Map<String, …>`) dan tidak memeriksa elemen list
+  primitif; elemen list yang bukan object juga dilewati diam-diam. Ketiga jalur diperbaiki
+  + pesan error menunjuk indeks (`items[0]`).
+- **D-05** Log hanya meredaksi **header**; `?access_token=…` dan `"password":"…"` pada
+  body tercetak apa adanya. Ditambahkan `Logger.redactUrl` dan `Logger.redactJson`
+  (mengikuti switch `redactSensitiveHeaders` yang sudah ada).
+- **D-06** `DownloadHelper` memakai `by lazy` untuk OkHttpClient sehingga perubahan
+  `connectTimeoutSeconds`/`downloadTimeoutSeconds` **diabaikan selamanya** setelah
+  pemakaian pertama. Sekarang client dibangun ulang saat config berubah, plus
+  `DownloadHelper.invalidateClient()`.
+- **D-07** `ProgressRequestBody` memanggil `sink.flush()` setiap 8 KB (syscall per 8 KB,
+  upload lambat). Flush kini sekali di akhir penulisan. Logika persentase
+  (`lastPercent`) tidak diubah.
+
+### Ditambahkan
+
+- `JsonSyntax` — validator sintaks JSON ketat, tanpa dependensi eksternal.
+- `RequestFingerprint.fromOrNull(request, includeHeaders, hmacKey)` — fingerprint `null`
+  bila body tidak dapat dibaca dengan aman.
+- `DownloadHelper.invalidateClient()` — buang cache OkHttpClient.
+- `Logger.redactUrl(url)` dan `Logger.redactJson(json)` — dapat dipakai ulang di log aplikasi.
+- `RequestHistoryTracker.size(now)` / `getAll(now)` — parameter waktu opsional (default tetap).
+- Test regresi baru `Audit3Test` (15 test) untuk seluruh temuan di atas, termasuk test
+  `RateLimitInterceptor` yang sebelumnya tidak ada.
+
+### Catatan migrasi OkHttp 4 → 5
+
+- `Response.body` **non-null**. Pemakaian `response.body?.…` di kode ini tetap
+  dipertahankan (aman di kedua versi; hanya memicu peringatan "unnecessary safe call"
+  di OkHttp 5) sehingga library masih bisa dipakai dengan OkHttp 4 oleh konsumen.
+- `ResponseBody.create(...)`/`MediaType.parse(...)` tetap tersedia di OkHttp 5.
+- Untuk `MockWebServer` baru, gunakan koordinat `com.squareup.okhttp3:mockwebserver3`
+  (paket `mockwebserver3`); koordinat lama masih dipublikasikan untuk kompatibilitas.
+
 ## [2.2.0] — 2026-12-18
 
 Rilis **kompatibilitas toolchain**: proyek kini bisa di-build di **JDK 17 s/d 27**

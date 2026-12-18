@@ -1,16 +1,16 @@
-# 🧠 WNR Core 2.2.0 — SDK modular Kotlin
+# 🧠 WNR Core 2.3.0 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
 > streaming download — semuanya dalam **4 modul Gradle** yang bisa dibuka langsung di
 > Android Studio, IntelliJ IDEA, atau proyek backend Kotlin.
 
-[![Kotlin](https://img.shields.io/badge/kotlin-2.1.x-orange?style=flat-square)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/kotlin-2.5.0-orange?style=flat-square)](https://kotlinlang.org)
 [![Gradle](https://img.shields.io/badge/gradle-9.9.4%20(wrapper)-02303A?style=flat-square)](#-mulai-cepat)
 [![JVM](https://img.shields.io/badge/JVM-17%E2%80%9327-blue?style=flat-square)](#-kompatibilitas)
 [![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-integrasi-ide)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-94%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
+[![Tests](https://img.shields.io/badge/tests-118%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
 
 **Repo:** <https://github.com/wnr-code/wnr-core>
 
@@ -20,6 +20,7 @@
 | [`docs/INTEGRASI-IDE.md`](docs/INTEGRASI-IDE.md) | Android Studio, IntelliJ IDEA, backend Kotlin, Maven |
 | [`docs/KOMPATIBILITAS-JDK.md`](docs/KOMPATIBILITAS-JDK.md) | **JDK 17–27**: syarat Gradle, sumber versi, troubleshooting |
 | [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
+| [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) | **audit terbaru**: upgrade dependensi + 7 defect (D-01…D-07), bukti & batasan |
 | [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
 | [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
 | [`FEATURES.md`](FEATURES.md) | status ✅/🟡/❌ setiap fitur |
@@ -108,7 +109,7 @@ Rincian + contoh kode: [`docs/PANDUAN.md`](docs/PANDUAN.md).
 
 ## 🚀 Mulai cepat
 
-### Wrapper sudah tersedia (Gradle 8.11.1)
+### Wrapper sudah tersedia (Gradle 9.9.4)
 
 ```bash
 git clone https://github.com/wnr-code/wnr-core.git
@@ -125,9 +126,9 @@ Buka dengan **Android Studio / IntelliJ IDEA** → *Open* → pilih folder root.
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.2.0")        // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.2.0") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.2.0")       // generator (build-time)
+    implementation("com.github.wnr-code:wnr-core:2.3.0")        // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:2.3.0") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:2.3.0")       // generator (build-time)
 }
 ```
 
@@ -157,6 +158,39 @@ when (val res = api.getUser(7)) {
 ```
 
 ---
+
+## ⬆️ Fitur 2.3.0 — upgrade dependensi + audit perbaikan
+
+Semua perubahan **backward-compatible**; detail & bukti: [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md).
+
+| Dependensi | Sebelum | Sesudah |
+|---|---|---|
+| OkHttp + mockwebserver | 4.12.0 | **5.5.1** (`Response.body` non-null) |
+| Gson | 2.10.1 | **2.15.0** |
+| kotlinx-coroutines | 1.7.3 | **1.11.0** (1.12 masih RC & breaking) |
+| kotlinx-serialization-json | 1.6.3 | **1.13.0** |
+| JUnit 4 | 4.13.2 | 4.13.2 (final) |
+
+Defect yang diperbaiki:
+
+| # | Dulu | Sekarang |
+|---|---|---|
+| D-01 | Upload berbeda diblokir sebagai "duplikat" karena fingerprint body streaming disamakan | fingerprint `null` → dedupe dilewati (`RequestFingerprint.fromOrNull`) |
+| D-02 | Entri history kedaluwarsa menumpuk bila hanya dibaca | `exists()`/`size()`/`getAll()` ikut membersihkan |
+| D-03 | `{nama:"Ani"}`, `01`, `{"a":1} xyz` dianggap JSON valid | validator ketat RFC 8259 (`JsonSyntax`) |
+| D-04 | `List<*>`/`Map` memberi error palsu; elemen non-object diabaikan | validasi per-elemen + pesan `items[0]` |
+| D-05 | `?token=…` dan `"password":"…"` tercetak di log | `Logger.redactUrl` / `Logger.redactJson` |
+| D-06 | Timeout `DownloadHelper` beku setelah pemakaian pertama | client dibangun ulang saat config berubah |
+| D-07 | `flush()` tiap 8 KB saat upload | flush sekali di akhir |
+
+```kotlin
+// API baru yang bisa langsung dipakai
+val aman = Logger.redactUrl("https://api.example.com/x?token=abc&page=2")
+// https://api.example.com/x?token=███&page=2
+
+JsonParser.isValidJson("""{nama:"Ani"}""")   // false — dulu true
+DownloadHelper.invalidateClient()             // paksa timeout baru dipakai
+```
 
 ## ☕ Fitur 2.2.0 — kompatibel JDK 17 s/d 27
 
@@ -227,7 +261,7 @@ repeat(10) { api.cari("tidak-ada") }
 | Fitur | Kelas | Kegunaan |
 |---|---|---|
 | **SDK modular** | `wnr-annotations` / `wnr-core` / `wnr-tools` | dependensi minimal per kebutuhan |
-| **Gradle Wrapper** | `./gradlew` (8.11.1) | langsung bisa dibuka & di-build di IDE |
+| **Gradle Wrapper** | `./gradlew` (9.9.4) | langsung bisa dibuka & di-build di IDE, JDK 17–27 |
 | **Retry-After (RFC 7231)** | `RetryManager.parseRetryAfter`, `WnrResponse.Error.retryAfterMs` | retry mengikuti saran server, bukan menebak |
 | **Konverter JSON (SPI)** | `WnrConverter`, `GsonConverter`, `RecordingConverter` | ganti ke Moshi/Jackson/kustom tanpa ubah library |
 | **Streaming body** | `@Streaming`, `StreamedResponse`, `WnrClient.executeStreaming` | file besar tanpa membanjiri RAM |
@@ -258,14 +292,16 @@ repeat(10) { api.cari("tidak-ada") }
 
 | Komponen | Versi |
 |---|---|
-| Kotlin | 2.1.x (source juga bersih dengan compiler 2.5.0) |
-| Gradle | 8.5+ (wrapper 8.11.1) |
-| JVM target | 17 (turunkan: `-PwnrTargetJvm=11`) |
-| Java toolchain | 17+ |
-| OkHttp | 4.12.0 |
-| Gson | 2.11.0 |
-| kotlinx-coroutines | 1.9.0 |
-| kotlinx-serialization | 1.7.3 (opsional) |
+| Kotlin | 2.5.0 (plugin) — source kompatibel Kotlin 2.x |
+| Gradle | 8.14+ (wrapper 9.9.4, wajib untuk JDK 24+) |
+| JVM target | 17 (`gradle.properties` → `wnr.jvmTarget`, boleh 11/17/21/25) |
+| Java toolchain | mengikuti JDK yang menjalankan Gradle (17–27) |
+| JDK yang didukung | 17 s/d 27 |
+| OkHttp | 5.5.1 (`Response.body` non-null; tetap kompatibel OkHttp 4) |
+| Gson | 2.15.0 |
+| kotlinx-coroutines | 1.11.0 |
+| kotlinx-serialization | 1.13.0 (opsional) |
+| JUnit 4 | 4.13.2 (test) |
 | Android | API 21+, core library desugaring |
 | Maven/JitPack | `com.wnr:wnr-core` / `com.github.wnr-code:wnr-core` |
 
@@ -274,6 +310,22 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 ---
 
 ## 🔁 Migrasi
+
+### 2.2.0 → 2.3.0 (aditif; perlu tahu 3 perubahan perilaku)
+
+Tidak ada API dihapus. Yang **berubah perilaku** dan sebaiknya dicek:
+
+| Perubahan | Dampak | Tindakan |
+|---|---|---|
+| `JsonParser.isValidJson` kini ketat (RFC 8259) | JSON non-standar (`{a:1}`, `01`, `{"a":1} xyz`) sekarang `false` | perbaiki produsen JSON, bukan library |
+| Anti-duplikat tidak lagi memblokir request berbody streaming | dua upload berbeda tidak lagi dianggap sama | tidak ada |
+| Log meredaksi query & body sensitif | `?token=…` jadi `token=███` di log | tidak ada (lebih aman) |
+| OkHttp 5: `Response.body` non-null | kode konsumen yang memeriksa `body == null` jadi tidak perlu | boleh disederhanakan |
+
+```kotlin
+// dependency: cukup naikkan versi
+implementation("com.github.wnr-code:wnr-core:2.3.0")
+```
 
 ### 2.1.0 → 2.1.1 (perbaikan; tidak ada API dihapus)
 
@@ -299,25 +351,29 @@ gagal cepat bila `mockFallbackToNetwork = false`.
 
 ## ✅ Verifikasi & audit
 
-Semua angka di bawah berasal dari eksekusi nyata (rincian di
-[`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md)):
+Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.0):
+[`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md); audit sebelumnya:
+[`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
 
 | Pemeriksaan | Hasil |
 |---|---|
 | Kompilasi `wnr-annotations` (tanpa dependensi) | ✅ 76 class, 0 error |
-| Kompilasi `wnr-core` (butuh annotations + okhttp/gson/coroutines) | ✅ 109 class, 0 error |
+| Kompilasi `wnr-core` (OkHttp 5 / Gson 2.15 / coroutines 1.11) | ✅ 115 class, 0 error |
 | Kompilasi `wnr-tools` (butuh core + reflect) | ✅ 24 class, 0 error |
-| Kompilasi test core (friend-path, seperti Gradle) | ✅ 96 class, 0 error |
-| Kompilasi test tools | ✅ 8 class, 0 error |
+| Kompilasi test core (friend-path, seperti Gradle) | ✅ 0 error |
+| Kompilasi test tools | ✅ 0 error |
 | Kompilasi `sample-app` | ✅ 7 class, 0 error |
-| Unit test (12 kelas) | ✅ **94 lulus, 0 gagal** |
+| Unit test (**14 kelas**, termasuk `Audit3Test`) | ✅ **118 lulus, 0 gagal** |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |
 | Akses `internal` antar modul | ✅ 0 |
 
-Test integrasi MockWebServer (`WnrClientTest`, 8 test) tetap **ditulis & dikompilasi** tetapi
-belum dijalankan di environment ini (butuh MockWebServer runtime).
+> Test dijalankan dengan **stub semi-fungsional** OkHttp/Okio/Gson (sandbox ini tidak bisa
+> mengunduh Maven Central), dan stub itu memakai parser JSON + binding refleksi sungguhan.
+> Konsekuensinya: `./gradlew build` (dependensi asli) dan `WnrClientTest` (MockWebServer asli)
+> serta kompilasi di **JDK 27** tetap perlu Anda jalankan sekali — lihat
+> [`docs/AUDIT-2.3.0.md` §7](docs/AUDIT-2.3.0.md#7-yang-tidak-dapat-diverifikasi-di-lingkungan-ini-jujur).
 
 ---
 

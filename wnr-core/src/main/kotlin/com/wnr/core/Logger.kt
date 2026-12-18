@@ -30,6 +30,21 @@ object Logger {
         "authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key", "token"
     )
 
+    /**
+     * Parameter query & field JSON yang nilainya tidak boleh muncul di log.
+     * Audit 2.3.0 (D-05): sebelumnya hanya header yang diredaksi, sehingga
+     * `?access_token=…` dan `"password":"…"` tercetak apa adanya.
+     */
+    private val SENSITIVE_PARAMS = setOf(
+        "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+        "key", "secret", "password", "passwd", "pwd", "signature", "sig",
+        "auth", "authorization", "session", "sessionid", "pin", "otp", "code"
+    )
+
+    private val SENSITIVE_JSON_KEYS = SENSITIVE_PARAMS + setOf(
+        "credit_card", "creditcard", "card_number", "cvv", "cvc", "ssn", "nik", "ktp"
+    )
+
     /** Sink log. Default: stdout. Di Android bisa diganti ke Logcat. */
     private var sink: (level: String, message: String) -> Unit = { level, message ->
         if (level == "E") System.err.println("[$TAG] $message") else println("[$TAG] $message")
@@ -48,7 +63,7 @@ object Logger {
         if (!isEnabled()) return
 
         val log = buildString {
-            appendLine("➡️ REQUEST: ${request.method} ${request.url}")
+            appendLine("➡️ REQUEST: ${request.method} ${redactUrl(request.url.toString())}")
             request.headers.forEach { (name, value) ->
                 appendLine("🔸 Header: $name: ${maskIfSensitive(name, value)}")
             }
@@ -69,7 +84,7 @@ object Logger {
             if (startTime > 0L) {
                 appendLine("⏱️ Duration: ${System.currentTimeMillis() - startTime}ms")
             }
-            appendLine("📦 Body:").appendLine(prettyJson(body))
+            appendLine("📦 Body:").appendLine(redactJson(prettyJson(body)))
         }
 
         logToConsoleAndFile(log)
@@ -93,6 +108,34 @@ object Logger {
     /** Apakah logging aktif? (debugMode juga mengaktifkan log — bug 2.1.1) */
     fun isEnabled(): Boolean =
         (WnrCoreConfig.enableLogging || WnrCoreConfig.debugMode) && !WnrCoreConfig.silentMode
+
+    /** Samarkan nilai parameter query sensitif pada URL (bentuk apa adanya, tanpa parsing). */
+    fun redactUrl(url: String): String {
+        if (!WnrCoreConfig.redactSensitiveHeaders) return url
+        val qIndex = url.indexOf('?')
+        if (qIndex < 0) return url
+        val base = url.substring(0, qIndex)
+        val query = url.substring(qIndex + 1)
+        val redacted = query.split('&').joinToString("&") { part ->
+            val name = part.substringBefore('=').lowercase(Locale.ROOT)
+            if (name in SENSITIVE_PARAMS && part.contains('=')) "$name=███" else part
+        }
+        return "$base?$redacted"
+    }
+
+    /**
+     * Samarkan nilai field sensitif pada teks JSON (regex sederhana, tetap aman untuk
+     * JSON besar). Dipakai untuk body request/response di log.
+     */
+    fun redactJson(json: String): String {
+        if (!WnrCoreConfig.redactSensitiveHeaders || json.isEmpty()) return json
+        var result = json
+        SENSITIVE_JSON_KEYS.forEach { key ->
+            val regex = Regex("(\"$key\"\\s*:\\s*)(\"[^\"]*\"|[-0-9.eE+]+|true|false|null)", RegexOption.IGNORE_CASE)
+            result = regex.replace(result) { m -> m.groupValues[1] + "\"███\"" }
+        }
+        return result
+    }
 
     internal fun maskIfSensitive(name: String, value: String): String {
         if (!WnrCoreConfig.redactSensitiveHeaders) return value

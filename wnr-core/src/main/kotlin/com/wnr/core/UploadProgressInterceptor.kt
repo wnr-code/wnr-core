@@ -61,8 +61,10 @@ class ProgressRequestBody(
                     val read = source.read(buffer, BUFFER_SIZE.toLong())
                     if (read == -1L) break
 
+                    // Audit 2.3.0 (D-07): `flush()` per potongan (8 KB) memaksa syscall
+                    // untuk setiap 8 KB dan memperlambat upload. Cukup tulis ke sink;
+                    // flush sekali di akhir (OkHttp yang mengatur buffering).
                     sink.write(buffer, read)
-                    sink.flush()
 
                     uploadedBytes += read
                     val percent = if (totalBytes > 0L) {
@@ -79,6 +81,8 @@ class ProgressRequestBody(
                     }
                 }
             }
+
+            sink.flush()
 
             val duration = System.currentTimeMillis() - startTime
             listener.onCompleted(duration)

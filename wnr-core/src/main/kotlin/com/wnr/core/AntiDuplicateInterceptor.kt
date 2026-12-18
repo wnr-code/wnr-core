@@ -34,7 +34,17 @@ class AntiDuplicateInterceptor(
             return chain.proceed(request)
         }
 
-        val fingerprint = RequestFingerprint.from(request)
+        // Audit 2.3.0 (D-01): body streaming/one-shot tidak bisa dibaca tanpa merusak
+        // request, dan dulu semua body seperti itu memakai penanda sama sehingga dua
+        // upload berbeda dianggap duplikat. Lebih aman: lewati dedupe, jangan blokir.
+        val fingerprint = RequestFingerprint.fromOrNull(request)
+        if (fingerprint == null) {
+            if (WnrCoreConfig.debugMode || WnrCoreConfig.enableLogging) {
+                Logger.log("ℹ️ [DUPLICATE CHECK SKIPPED] Body tidak bisa dibaca (streaming/one-shot)")
+            }
+            return chain.proceed(request)
+        }
+
         val isDuplicate = if (usePersistent) {
             FingerprintDatabase.exists(fingerprint)
         } else {

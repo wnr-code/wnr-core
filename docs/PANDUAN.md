@@ -1,4 +1,4 @@
-# 📘 Panduan Lengkap WNR Core 2.2.0
+# 📘 Panduan Lengkap WNR Core 2.3.0
 
 > Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
 > ditulis untuk pengembang yang baru pertama kali melihat library ini.
@@ -321,6 +321,11 @@ val call = client.download(
 // call.cancel() untuk membatalkan
 ```
 
+> **2.3.0:** `DownloadHelper` membangun ulang OkHttpClient bila
+> `WnrCoreConfig.connectTimeoutSeconds` / `downloadTimeoutSeconds` berubah. Bila timeout
+> diubah dari thread lain dan Anda ingin memastikan pemakaian segera, panggil
+> `DownloadHelper.invalidateClient()`.
+
 ### Download serius: resume + checksum
 
 ```kotlin
@@ -532,6 +537,21 @@ val laporan = JsonValidator.validateWithReport<User>(json)
 ```
 
 Berguna untuk API yang dokumentasinya kurang, atau saat men-debug "kenapa field selalu null".
+
+**Sejak 2.3.0** validasinya jauh lebih akurat:
+
+```kotlin
+JsonParser.isValidJson("""{"nama":"Ani"}""")    // true
+JsonParser.isValidJson("""{nama:"Ani"}""")      // false  (dulu true — Gson lenient)
+JsonParser.isValidJson("""{"a":1} sisa""")      // false  (dulu true)
+
+data class Box(val items: List<Item>, val bebas: List<*>)
+JsonValidator.validateWithReport<Box>("""{"items":["bukan objek"],"bebas":[1,"x"]}""")
+// ["❌ root.items[0]: harus JSON object untuk Item"]  ← `List<*>` tidak lagi error palsu
+```
+
+Validator memakai `JsonSyntax` (RFC 8259) yang tidak bergantung pada Gson, sehingga JSON
+yang diterima `isValidJson` **pasti** juga diterima parser mana pun.
 
 ### 7.3 Ambil nilai tanpa model (`JsonQuery`) — baru 2.0.0
 
@@ -766,8 +786,14 @@ Path dinamis dinormalisasi otomatis: `/users/123` dan `/users/456` dihitung seba
 
 ```kotlin
 WnrCoreConfig.enableLogging = true
-WnrCoreConfig.redactSensitiveHeaders = true    // Authorization/Cookie disamarkan
+WnrCoreConfig.redactSensitiveHeaders = true    // header + query + body sensitif disamarkan
 Logger.setSink { line -> Log.d("API", line) }  // arahkan ke logcat/logger anda
+
+// Sejak 2.3.0: redaksi juga berlaku untuk parameter query dan field JSON
+Logger.redactUrl("https://api.example.com/x?token=abc&page=2")
+// https://api.example.com/x?token=███&page=2
+Logger.redactJson("""{"user":"ani","password":"rahasia"}""")
+// {"user":"ani","password":"███"}
 ```
 
 Default sink menulis ke stdout. Contoh output:
@@ -785,16 +811,16 @@ Default sink menulis ke stdout. Contoh output:
 
 | Properti | Default | Arti |
 |---|---|---|
-| `VERSION` | `"2.2.0"` | versi library (read-only) |
+| `VERSION` | `"2.3.0"` | versi library (read-only) |
 | `enableLogging` | `false` | log semua request/response |
 | `debugMode` | `false` | log tambahan (rate limit, dsb.) |
 | `maxRetryCount` | `3` | retry default |
 | `connectTimeoutSeconds` | `20` | timeout koneksi |
 | `uploadTimeoutSeconds` | `60` | timeout upload |
-| `downloadTimeoutSeconds` | `60` | timeout baca body |
+| `downloadTimeoutSeconds` | `60` | timeout baca body; perubahan langsung dipakai (client dibangun ulang otomatis sejak 2.3.0) |
 | `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
 | `defaultHeaders` | `{}` | header untuk semua request |
-| `userAgent` | `wnr-core/2.2.0` | User-Agent default |
+| `userAgent` | `wnr-core/2.3.0` | User-Agent default |
 | `converter` | `GsonConverter` | SPI parsing JSON ⇄ objek |
 | `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
 | `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |
@@ -808,7 +834,7 @@ Default sink menulis ke stdout. Contoh output:
 | `mockFallbackToNetwork` | `true` | bila tidak ada rule mock: teruskan ke jaringan (`false` = gagal cepat) |
 | `enableMetrics` | `false` | aktifkan `WnrMetrics` |
 | `coalesceIdenticalRequests` | `true` | aktifkan penggabungan request |
-| `redactSensitiveHeaders` | `true` | samarkan header sensitif saat log |
+| `redactSensitiveHeaders` | `true` | samarkan header/query/body sensitif saat log (**query & body sejak 2.3.0**) |
 
 ---
 

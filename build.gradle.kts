@@ -1,5 +1,5 @@
 // =====================================================================
-// Root build file — wnr-core 2.2.0
+// Root build file — wnr-core 2.3.0
 //
 // Matriks toolchain yang DIDUKUNG:
 //   Gradle 9.9.4 (wrapper) · Kotlin 2.5.0 · JDK 17–27 untuk menjalankan Gradle
@@ -19,7 +19,7 @@ plugins {
 
 allprojects {
     group = "com.wnr"
-    version = "2.2.0"
+    version = "2.3.0"
 }
 
 tasks.register("clean", Delete::class) {

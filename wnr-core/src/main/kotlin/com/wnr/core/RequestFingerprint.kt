@@ -45,7 +45,30 @@ object RequestFingerprint {
         includeHeaders: Set<String>? = null,
         hmacKey: String? = null
     ): String {
+        // Body streaming/one-shot tidak bisa dibaca tanpa merusak request.
+        // Untuk kompatibilitas, tetap hasilkan hash (memakai penanda), tetapi
+        // pemakaian untuk anti-duplikat WAJIB memakai fromOrNull().
         val raw = buildRawData(request, includeHeaders)
+            ?: buildRawData(request, includeHeaders, allowUnreadableBody = true)!!
+        return if (hmacKey != null) hmacSha256(raw, hmacKey) else sha256(raw)
+    }
+
+    /**
+     * Seperti [from], tetapi mengembalikan `null` bila body tidak dapat dibaca
+     * dengan aman (streaming / one-shot / melempar exception).
+     *
+     * Audit 2.3.0 (D-01): dulu semua body yang tidak terbaca dipetakan ke penanda
+     * yang sama (`"<unreadable>"` / `"<stream>"`), sehingga dua upload **berbeda**
+     * mendapat fingerprint identik → request kedua diblokir sebagai "duplikat".
+     * Pemanggil yang tidak boleh salah blokir (AntiDuplicateInterceptor) memakai
+     * fungsi ini dan melewati dedupe bila hasilnya `null`.
+     */
+    fun fromOrNull(
+        request: Request,
+        includeHeaders: Set<String>? = null,
+        hmacKey: String? = null
+    ): String? {
+        val raw = buildRawData(request, includeHeaders) ?: return null
         return if (hmacKey != null) hmacSha256(raw, hmacKey) else sha256(raw)
     }
 
@@ -65,7 +88,11 @@ object RequestFingerprint {
         File(fileName).appendText("[${tag.uppercase()}] 🧬 $fingerprint\n")
     }
 
-    private fun buildRawData(request: Request, includeHeaders: Set<String>? = null): String {
+    private fun buildRawData(
+        request: Request,
+        includeHeaders: Set<String>? = null,
+        allowUnreadableBody: Boolean = false
+    ): String? {
         return buildString {
             append("URL:").append(request.url).append('\n')
             append("METHOD:").append(request.method).append('\n')
@@ -81,20 +108,25 @@ object RequestFingerprint {
 
             val body = request.body
             if (body != null) {
-                append("BODY:")
-                append(
-                    try {
-                        if (body.isOneShot() || body.isDuplex()) {
-                            "<stream>"
-                        } else {
-                            val buffer = Buffer()
-                            body.writeTo(buffer)
-                            buffer.readUtf8()
-                        }
+                if (body.isOneShot() || body.isDuplex()) {
+                    if (!allowUnreadableBody) return null      // tidak bisa difingerprint
+                    append("BODY:<stream:").append(body.contentLength()).append('>')
+                } else {
+                    append("BODY:")
+                    val text = try {
+                        val buffer = Buffer()
+                        body.writeTo(buffer)
+                        buffer.readUtf8()
                     } catch (_: Exception) {
-                        "<unreadable>"
+                        null
                     }
-                )
+                    if (text == null) {
+                        if (!allowUnreadableBody) return null
+                        append("<unreadable:").append(body.contentLength()).append('>')
+                    } else {
+                        append(text)
+                    }
+                }
             }
         }
     }
