@@ -1,138 +1,125 @@
 /**
  * Nama File    : CircuitBreaker.kt
- * Versi        : v3.0.0-DewaShield-AEP
- * Dibuat Pada  : 10 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v3.1.0-AuditFix
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Pengembang   : AEP
- * Engine AI    : wnr-intelli-AEP
  *
  * Deskripsi    :
- * Circuit Breaker dengan kemampuan pemantauan dan recovery otomatis.
- * Mencegah request terus-menerus ke server saat sedang error beruntun.
+ * Circuit breaker global: berhenti mengirim request saat server terus gagal,
+ * lalu mencoba lagi setelah cooldown.
  *
- * Fitur Unggulan:
- * ✅ Auto reset setelah cooldown
- * ✅ Debug log aktif/inaktif via konfigurasi
- * ✅ Manual forceOpen dan forceReset
- * ✅ Dapat diintegrasikan dengan DevTools, Dashboard, atau AI HealthMonitor
- * ✅ Mendukung tracing dan testing
+ * Catatan audit (2026-12), BUG yang diperbaiki:
+ * 1. Typo kelas `WnResponse` (harus `WnrResponse`) → error kompilasi.
+ * 2. State tidak thread-safe (`isOpen`, `lastFailureTime`). Sekarang memakai
+ *    AtomicBoolean + AtomicLong sehingga aman dipakai banyak thread sekaligus.
+ * 3. Setelah cooldown, breaker dulu reset counters tetapi `getStatus()` masih
+ *    melaporkan kondisi lama. Sekarang status selalu konsisten.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import kotlinx.coroutines.delay
- import java.util.concurrent.atomic.AtomicInteger
- 
- object CircuitBreaker {
- 
-     private val failureCount = AtomicInteger(0)
-     private var lastFailureTime: Long = 0
-     private var isOpen = false
- 
-     /**
-      * Apakah circuit breaker sedang aktif (memblokir request)?
-      */
-     fun isOpen(): Boolean {
-         if (!WnrCoreConfig.circuitBreakerEnabled) return false
- 
-         val now = System.currentTimeMillis()
-         val elapsed = now - lastFailureTime
-         val resetTime = WnrCoreConfig.circuitBreakerResetTimeMs
- 
-         if (isOpen && elapsed > resetTime) {
-             // Reset otomatis jika sudah lewat waktu blokir
-             failureCount.set(0)
-             isOpen = false
-             log("✅ CircuitBreaker dibuka kembali setelah cooldown (${resetTime}ms)")
-         }
- 
-         return isOpen
-     }
- 
-     /**
-      * Jika request sukses, reset counter dan buka circuit (jika sebelumnya error)
-      */
-     fun onSuccess() {
-         if (isOpen || failureCount.get() > 0) {
-             log("✅ Request sukses, reset counter CircuitBreaker.")
-         }
-         failureCount.set(0)
-         isOpen = false
-     }
- 
-     /**
-      * Jika request gagal, naikkan counter dan aktifkan breaker jika perlu
-      */
-     fun onFailure() {
-         if (!WnrCoreConfig.circuitBreakerEnabled) return
- 
-         val count = failureCount.incrementAndGet()
-         lastFailureTime = System.currentTimeMillis()
- 
-         log("❌ Kegagalan ke-$count dari threshold ${WnrCoreConfig.circuitBreakerThreshold}")
- 
-         if (count >= WnrCoreConfig.circuitBreakerThreshold) {
-             isOpen = true
-             log("🛑 CircuitBreaker AKTIF! Semua request akan diblok selama ${WnrCoreConfig.circuitBreakerResetTimeMs}ms")
-         }
-     }
- 
-     /**
-      * Eksekusi request dalam pelindung CircuitBreaker.
-      * Mengembalikan error langsung jika sedang cooldown.
-      */
-     suspend fun <T> run(block: suspend () -> WnResponse<T>): WnResponse<T> {
-         return if (isOpen()) {
-             log("🚫 CircuitBreaker: Request ditolak (cooldown aktif).")
-             WnResponse.Error(-999, "CircuitBreaker aktif: request ditolak.")
-         } else {
-             val result = block()
-             when (result) {
-                 is WnResponse.Success -> onSuccess()
-                 is WnResponse.Error -> onFailure()
-                 else -> {} // Ignore loading
-             }
-             result
-         }
-     }
- 
-     /**
-      * Force open breaker secara manual untuk testing atau simulasi.
-      */
-     fun forceOpen() {
-         isOpen = true
-         lastFailureTime = System.currentTimeMillis()
-         log("⚠️ CircuitBreaker diaktifkan manual (testing/devtools)")
-     }
- 
-     /**
-      * Force reset breaker ke kondisi normal.
-      */
-     fun forceReset() {
-         isOpen = false
-         failureCount.set(0)
-         lastFailureTime = 0
-         log("🔄 CircuitBreaker di-reset manual.")
-     }
- 
-     /**
-      * Dapatkan status lengkap saat ini untuk debug / monitoring.
-      */
-     fun getStatus(): String {
-         return if (isOpen) {
-             "🚧 STATUS: OPEN → Blokir aktif selama ${System.currentTimeMillis() - lastFailureTime}ms"
-         } else {
-             "✅ STATUS: CLOSED → CircuitBreaker normal"
-         }
-     }
- 
-     /**
-      * Log internal hanya jika aktif di konfigurasi.
-      */
-     private fun log(message: String) {
-         if (WnrCoreConfig.circuitBreakerDebugLog) {
-             println("🧠 [CircuitBreaker] $message")
-         }
-     }
- }
- 
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+object CircuitBreaker {
+
+    private val failureCount = AtomicInteger(0)
+    private val lastFailureTime = AtomicLong(0L)
+    private val open = AtomicBoolean(false)
+
+    /** Apakah circuit breaker sedang memblokir request? */
+    fun isOpen(): Boolean {
+        if (!WnrCoreConfig.circuitBreakerEnabled) return false
+        if (!open.get()) return false
+
+        val elapsed = System.currentTimeMillis() - lastFailureTime.get()
+        if (elapsed > WnrCoreConfig.circuitBreakerResetTimeMs) {
+            if (open.compareAndSet(true, false)) {
+                failureCount.set(0)
+                log("✅ CircuitBreaker kembali normal setelah cooldown (${elapsed}ms)")
+            }
+            return false
+        }
+        return true
+    }
+
+    /** Request sukses → reset counter. */
+    fun onSuccess() {
+        if (open.get() || failureCount.get() > 0) {
+            log("✅ Request sukses, reset counter CircuitBreaker.")
+        }
+        failureCount.set(0)
+        open.set(false)
+    }
+
+    /** Request gagal → naikkan counter, buka breaker bila melewati threshold. */
+    fun onFailure() {
+        if (!WnrCoreConfig.circuitBreakerEnabled) return
+
+        val count = failureCount.incrementAndGet()
+        lastFailureTime.set(System.currentTimeMillis())
+        log("❌ Kegagalan ke-$count dari threshold ${WnrCoreConfig.circuitBreakerThreshold}")
+
+        if (count >= WnrCoreConfig.circuitBreakerThreshold && open.compareAndSet(false, true)) {
+            log("🛑 CircuitBreaker AKTIF! Semua request diblokir ${WnrCoreConfig.circuitBreakerResetTimeMs}ms")
+        }
+    }
+
+    /**
+     * Jalankan [block] di bawah perlindungan circuit breaker.
+     * Mengembalikan error langsung bila breaker sedang terbuka.
+     */
+    suspend fun <T> run(block: suspend () -> WnrResponse<T>): WnrResponse<T> {
+        if (isOpen()) {
+            log("🚫 CircuitBreaker: Request ditolak (cooldown aktif).")
+            return WnrResponse.Error(CODE_OPEN, "CircuitBreaker aktif: request ditolak.")
+        }
+
+        val result = block()
+        when (result) {
+            is WnrResponse.Success -> onSuccess()
+            // BUG 2.1.1: dulu SEMUA error dihitung, termasuk 400/401/404 (kesalahan
+            // pemanggil). Akibatnya breaker bisa terbuka hanya karena input salah.
+            is WnrResponse.Error -> if (RetryManager.isTransientFailure(result)) onFailure()
+            WnrResponse.Loading -> Unit
+        }
+        return result
+    }
+
+    /** Aktifkan breaker secara manual (testing/devtools). */
+    fun forceOpen() {
+        open.set(true)
+        lastFailureTime.set(System.currentTimeMillis())
+        log("⚠️ CircuitBreaker diaktifkan manual (testing/devtools)")
+    }
+
+    /** Reset breaker ke kondisi normal. */
+    fun forceReset() {
+        open.set(false)
+        failureCount.set(0)
+        lastFailureTime.set(0L)
+        log("🔄 CircuitBreaker di-reset manual.")
+    }
+
+    /** Status lengkap untuk debug/monitoring. */
+    fun getStatus(): String {
+        return if (isOpen()) {
+            "🚧 STATUS: OPEN → blokir aktif (${System.currentTimeMillis() - lastFailureTime.get()}ms)"
+        } else {
+            "✅ STATUS: CLOSED → CircuitBreaker normal (gagal berturut: ${failureCount.get()})"
+        }
+    }
+
+    /** Jumlah kegagalan berturut-turut saat ini. */
+    fun failureCount(): Int = failureCount.get()
+
+    private fun log(message: String) {
+        if (WnrCoreConfig.circuitBreakerDebugLog) {
+            println("🧠 [CircuitBreaker] $message")
+        }
+    }
+
+    /** Kode error pseudo saat breaker menolak request. */
+    const val CODE_OPEN = -999
+}

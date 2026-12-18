@@ -1,7 +1,26 @@
-rootProject.name = "WnrOke"
+// Modular project: library `:wnr-core` + contoh pemakaian `:sample-app`.
+// Versi dependency & plugin: gradle/libs.versions.toml (version catalog).
 
-include(":app")
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        google()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        mavenCentral()
+        google()
+    }
+}
+
+rootProject.name = "wnr-core"
+
+// SDK modular: anotasi (tanpa dependensi) → core (runtime) → tools (generator)
+include(":wnr-annotations")
 include(":wnr-core")
-
-// Map folder-nya secara eksplisit (kalau perlu)
-project(":wnr-core").projectDir = file("wnr-core")
+include(":wnr-tools")
+include(":sample-app")

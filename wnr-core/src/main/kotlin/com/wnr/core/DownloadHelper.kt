@@ -1,108 +1,157 @@
 /**
  * Nama File    : DownloadHelper.kt
- * Versi        : v2.0.0-DownloadEngine
- * Dibuat Pada  : 08 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Dibantu oleh : Intelligent AI Development Supreme AI-X
+ * Versi        : v2.1.1-AuditFix
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
- * Utilitas untuk mengunduh file dari internet dengan dukungan progress dan error handling.
- * Cocok untuk mendownload video, dokumen, APK, ZIP, atau konten berukuran besar.
+ * Utilitas global untuk mengunduh file ke storage lokal dengan progress.
  *
- * 🔋 Fitur:
- * ✅ Progress download real-time (percent)
- * ✅ Penanganan error dengan pesan yang ramah developer
- * ✅ Kompatibel untuk background download service atau UI progresif
- *
- * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
- * Situs Utama  : https://wnr.app
+ * Catatan audit (2026-12):
+ * - `DownloadListener` duplikat dihapus (sekarang hanya satu, di DownloadListener.kt).
+ * - `onStart`/`onFinished` sekarang benar-benar dipanggil.
+ * - Content-Length tidak diketahui (-1) tidak lagi menghasilkan persen negatif.
+ * - File parsial dihapus saat gagal, dan body response selalu ditutup.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import okhttp3.*
- import okio.buffer
- import okio.sink
- import java.io.File
- import java.io.IOException
- 
- /**
-  * Interface untuk memantau status download
-  */
- interface DownloadListener {
-     fun onProgress(percent: Int)
-     fun onSuccess(file: File)
-     fun onError(error: String)
- }
- 
- /**
-  * Utilitas global untuk mengunduh file dari URL ke storage lokal.
-  */
- object DownloadHelper {
- 
-     private val client = OkHttpClient()
- 
-     /**
-      * Unduh file dari URL ke file tujuan
-      *
-      * @param url URL lengkap file yang ingin diunduh
-      * @param outputFile File tujuan penyimpanan lokal
-      * @param listener Listener untuk progress dan status
-      */
-     fun downloadFile(
-         url: String,
-         outputFile: File,
-         listener: DownloadListener
-     ) {
-         val request = Request.Builder().url(url).build()
- 
-         client.newCall(request).enqueue(object : Callback {
-             override fun onFailure(call: Call, e: IOException) {
-                 listener.onError(e.message ?: "❌ Gagal mengunduh file.")
-             }
- 
-             override fun onResponse(call: Call, response: Response) {
-                 if (!response.isSuccessful) {
-                     listener.onError("❌ Server error: ${response.code}")
-                     return
-                 }
- 
-                 val body = response.body
-                 if (body == null) {
-                     listener.onError("❌ Body response kosong.")
-                     return
-                 }
- 
-                 try {
-                     val totalBytes = body.contentLength()
-                     val inputStream = body.byteStream()
-                     val outputSink = outputFile.sink().buffer()
- 
-                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                     var downloadedBytes = 0L
-                     var read: Int
- 
-                     while (inputStream.read(buffer).also { read = it } != -1) {
-                         outputSink.write(buffer, 0, read)
-                         downloadedBytes += read
- 
-                         // Hitung persentase progres
-                         val progress = ((downloadedBytes.toDouble() / totalBytes) * 100).toInt()
-                             .coerceAtMost(100)
-                         listener.onProgress(progress)
-                     }
- 
-                     outputSink.close()
-                     inputStream.close()
-                     listener.onSuccess(outputFile)
- 
-                 } catch (e: Exception) {
-                     listener.onError("❌ Gagal menyimpan file: ${e.message}")
-                 }
-             }
-         })
-     }
- 
-     private const val DEFAULT_BUFFER_SIZE = 8 * 1024 // 8 KB
- }
- 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.File
+import java.io.IOException
+
+object DownloadHelper {
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(WnrCoreConfig.connectTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(WnrCoreConfig.downloadTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * Unduh file secara sinkron (blocking). Aman dipanggil dari `Dispatchers.IO`.
+     *
+     * @return true jika berhasil disimpan
+     */
+    suspend fun downloadToFile(
+        url: String,
+        outputFile: File,
+        listener: DownloadListener? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        listener?.onStart(url)
+        try {
+            val request = Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    listener?.onError("Server error: ${response.code}")
+                    return@withContext false
+                }
+                val body = response.body ?: run {
+                    listener?.onError("Body response kosong.")
+                    return@withContext false
+                }
+
+                outputFile.parentFile?.mkdirs()
+                val total = body.contentLength()
+                var downloaded = 0L
+
+                body.byteStream().use { input ->
+                    outputFile.outputStream().use { output ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            listener?.onProgress(percentOf(downloaded, total))
+                        }
+                    }
+                }
+                listener?.onSuccess(outputFile)
+                true
+            }
+        } catch (e: Exception) {
+            runCatching { if (outputFile.exists()) outputFile.delete() }
+            listener?.onError(e.message ?: "Gagal mengunduh file.")
+            false
+        } finally {
+            listener?.onFinished()
+        }
+    }
+
+    /** Versi async (non-blocking) berbasis callback. Mengembalikan [Call] agar bisa dibatalkan. */
+    fun downloadFile(
+        url: String,
+        outputFile: File,
+        listener: DownloadListener
+    ): Call {
+        val request = Request.Builder().url(url).get().build()
+        val call = client.newCall(request)
+        listener.onStart(url)
+
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runCatching { if (outputFile.exists()) outputFile.delete() }
+                listener.onError(e.message ?: "Gagal mengunduh file.")
+                listener.onFinished()
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (!response.isSuccessful) {
+                        listener.onError("Server error: ${response.code}")
+                        listener.onFinished()
+                        return
+                    }
+                    val body = response.body
+                    if (body == null) {
+                        listener.onError("Body response kosong.")
+                        listener.onFinished()
+                        return
+                    }
+
+                    try {
+                        outputFile.parentFile?.mkdirs()
+                        val total = body.contentLength()
+                        var downloaded = 0L
+
+                        body.byteStream().use { input ->
+                            outputFile.outputStream().use { output ->
+                                val buffer = ByteArray(BUFFER_SIZE)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+                                    listener.onProgress(percentOf(downloaded, total))
+                                }
+                            }
+                        }
+                        listener.onSuccess(outputFile)
+                    } catch (e: Exception) {
+                        runCatching { if (outputFile.exists()) outputFile.delete() }
+                        listener.onError("Gagal menyimpan file: ${e.message}")
+                    } finally {
+                        listener.onFinished()
+                    }
+                }
+            }
+        })
+
+        return call
+    }
+
+    /** Hitung persen dengan aman (-1 = ukuran tidak diketahui). */
+    internal fun percentOf(downloaded: Long, total: Long): Int {
+        if (total <= 0L) return -1
+        return ((downloaded.toDouble() / total) * 100).toInt().coerceIn(0, 100)
+    }
+
+    private const val BUFFER_SIZE = 8 * 1024
+}

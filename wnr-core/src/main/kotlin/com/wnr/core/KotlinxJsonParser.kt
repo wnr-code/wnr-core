@@ -1,137 +1,97 @@
 /**
  * Nama File    : KotlinxJsonParser.kt
- * Versi        : v4.0.0-AEP-SerializationX
- * Dibuat Pada  : 10 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v4.1.0-AuditFix
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Pengembang   : AEP
- * Engine AI    : wnr-intelli-AEP
  *
  * Deskripsi    :
- * Parser JSON ultra ringan berbasis kotlinx.serialization dengan:
- * ✅ Error safety (null-safe & try-catch wrap)
- * ✅ Dukungan List<T>, Map<String, JsonElement>, dan JSON Object adaptif
- * ✅ Kompatibel dengan multiplatform (Kotlin/JS, KMP, Ktor, Compose, CLI)
- * ✅ Fitur validation + debug print (mode development)
+ * Parser JSON berbasis kotlinx.serialization (alternatif Gson).
  *
- * 📦 Cocok untuk backend, mobile, plugin, CLI tools, dan AI input/output JSON.
+ * Catatan audit (2026-12):
+ * - `private val json` dipakai dari `public inline fun` → error kompilasi.
+ *   Sekarang `@PublishedApi internal`.
+ * - Implementasi diringkas memakai `decodeFromString<T>()` / `encodeToString<T>()`
+ *   yang resmi, sehingga tidak lagi bergantung pada `serializersModule.serializer()`.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import kotlinx.serialization.*
- import kotlinx.serialization.json.*
- import kotlinx.serialization.builtins.*
- import java.lang.Exception
- 
- object KotlinxJsonParser {
- 
-     private val json = Json {
-         ignoreUnknownKeys = true
-         prettyPrint = true
-         isLenient = true
-         encodeDefaults = true
-     }
- 
-     /**
-      * Parse JSON string ke object Kotlin (Model)
-      */
-     inline fun <reified T> fromJson(jsonString: String): T {
-         return json.decodeFromString(json.serializersModule.serializer(), jsonString)
-     }
- 
-     /**
-      * Parse JSON aman (return null jika gagal) → cocok untuk input AI atau dynamic form
-      */
-     inline fun <reified T> fromJsonSafe(jsonString: String): T? {
-         return try {
-             fromJson<T>(jsonString)
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             null
-         }
-     }
- 
-     /**
-      * Ubah object Kotlin ke JSON string
-      */
-     inline fun <reified T> toJson(data: T): String {
-         return try {
-             json.encodeToString(json.serializersModule.serializer(), data)
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             "{}"
-         }
-     }
- 
-     /**
-      * Validasi apakah string adalah JSON valid
-      */
-     fun isValidJson(jsonStr: String): Boolean {
-         return try {
-             json.parseToJsonElement(jsonStr)
-             true
-         } catch (_: Exception) {
-             false
-         }
-     }
- 
-     /**
-      * Cek apakah JSON cocok dengan model T
-      */
-     inline fun <reified T> isValidModel(jsonStr: String): Boolean {
-         return fromJsonSafe<T>(jsonStr) != null
-     }
- 
-     /**
-      * Parse List<T> dari JSON
-      */
-     inline fun <reified T> toList(jsonStr: String): List<T> {
-         val serializer = ListSerializer(json.serializersModule.serializer<T>())
-         return json.decodeFromString(serializer, jsonStr)
-     }
- 
-     /**
-      * Ubah List<T> ke JSON string
-      */
-     inline fun <reified T> fromList(list: List<T>): String {
-         val serializer = ListSerializer(json.serializersModule.serializer<T>())
-         return json.encodeToString(serializer, list)
-     }
- 
-     /**
-      * Parse JSON ke Map<String, JsonElement> (JSON Object ringan)
-      */
-     fun toMap(jsonStr: String): Map<String, JsonElement> {
-         return try {
-             json.parseToJsonElement(jsonStr).jsonObject
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             emptyMap()
-         }
-     }
- 
-     /**
-      * Coba baca JSON sebagai JsonObject (native)
-      */
-     fun toJsonObject(jsonStr: String): JsonObject? {
-         return try {
-             json.parseToJsonElement(jsonStr).jsonObject
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             null
-         }
-     }
- 
-     /**
-      * Coba parsing JsonArray secara manual (advanced use-case)
-      */
-     fun toJsonArray(jsonStr: String): JsonArray? {
-         return try {
-             json.parseToJsonElement(jsonStr).jsonArray
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             null
-         }
-     }
- }
- 
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
+object KotlinxJsonParser {
+
+    @PublishedApi
+    internal val json: Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    /** Parse JSON → model. */
+    inline fun <reified T> fromJson(jsonString: String): T = json.decodeFromString<T>(jsonString)
+
+    /** Parse JSON aman (null bila gagal). */
+    inline fun <reified T> fromJsonSafe(jsonString: String): T? = try {
+        fromJson<T>(jsonString)
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        null
+    }
+
+    /** Model → JSON. */
+    inline fun <reified T> toJson(data: T): String = try {
+        json.encodeToString(data)
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        "{}"
+    }
+
+    fun isValidJson(jsonStr: String): Boolean = try {
+        json.parseToJsonElement(jsonStr)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    inline fun <reified T> isValidModel(jsonStr: String): Boolean = fromJsonSafe<T>(jsonStr) != null
+
+    /** JSON array → List<T>. */
+    inline fun <reified T> toList(jsonStr: String): List<T> =
+        json.decodeFromString(ListSerializer(serializerOf<T>()), jsonStr)
+
+    /** List<T> → JSON array. */
+    inline fun <reified T> fromList(list: List<T>): String =
+        json.encodeToString(ListSerializer(serializerOf<T>()), list)
+
+    /** JSON object → Map<String, JsonElement>. */
+    fun toMap(jsonStr: String): Map<String, JsonElement> = try {
+        json.parseToJsonElement(jsonStr).jsonObject
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        emptyMap()
+    }
+
+    fun toJsonObject(jsonStr: String): JsonObject? = try {
+        json.parseToJsonElement(jsonStr).jsonObject
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        null
+    }
+
+    fun toJsonArray(jsonStr: String): JsonArray? = try {
+        json.parseToJsonElement(jsonStr).jsonArray
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        null
+    }
+
+    /** Serializer untuk tipe T (butuh plugin kotlinx.serialization di modul pemakai). */
+    inline fun <reified T> serializerOf() = kotlinx.serialization.serializer<T>()
+}

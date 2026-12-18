@@ -1,0 +1,246 @@
+# Changelog
+
+Semua perubahan penting pada proyek ini didokumentasikan di file ini.
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
+[Semantic Versioning](https://semver.org/lang/id/).
+
+---
+
+## [2.1.1] — 2026-12-18
+
+Rilis "audit kedua". **Tidak ada API yang dihapus** — 22 bug diperbaiki (16 dari audit utama,
+6 dari audit lanjutan konkurensi), masing-masing dengan regression test. Bukti lengkap:
+[`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
+
+### Diperbaiki (kritis & tinggi)
+
+- **Payload fungsi `suspend` selalu `null`** — JVM mengompilasi
+  `Continuation<? super WnrResponse<T>>`; `WnrCallAdapter` hanya membaca `upperBounds`.
+  Akibatnya `suspend fun getUser(): WnrResponse<User>` mengembalikan **String mentah** dan
+  melempar `ClassCastException`. `unwrap()` kini membaca lower-bound wildcard dan dipakai juga
+  oleh `rawClassOf`/`readableName`.
+- **Circuit breaker terbuka karena 4xx** — hanya kegagalan transien (`RetryManager.isTransientFailure`)
+  yang dihitung; 400/401/404 tidak lagi memblokir semua request.
+- **Fungsi bertipe `String`** — hasil dikembalikan sebagai body mentah, bukan `WnrResponse`.
+- **`@Path` tanpa encoding** — nilai di-encode (`%20`, `%2F`) sebelum menggantikan placeholder.
+- **`@QueryMap/@HeaderMap/@FieldMap` bernilai `null`** — entri dilewati, tidak dikirim `"null"`.
+- **`@Field` tanpa `@FormUrlEncoded` dan `@Body` pada GET/HEAD/DELETE** — sekarang gagal dengan
+  pesan yang menjelaskan kesalahan.
+- **`WnrRequest` menulis spasi sebagai `+`** — diganti `%20` (RFC 3986).
+- **CLI `WnrModelGenCli`** — opsi panjang `--input/--output/--root/--package` benar-benar bekerja,
+  `-i -` membaca stdin, import `@SerializedName` hanya ditulis bila dipakai.
+
+### Diperbaiki (sedang & rendah)
+
+- `Logger.isEnabled()` menghormati `debugMode` (sebelumnya log debug tidak pernah muncul).
+- `User-Agent` tidak lagi menimpa header yang sudah di-set pemanggil.
+- `parse()`/`parseList()` memakai `WnrCoreConfig.converter` + `TypeToken` (bukan Gson langsung).
+- Extension `map` meneruskan `retryAfterMs`; extension `isSuccess()/isError()` duplikat dihapus.
+- `executeStreaming` mencatat metrik (sukses & gagal).
+- `Downloader` sungguh menghitung SHA-256 saat `overwrite = false` dan mengembalikan `Failure`
+  bila tidak cocok (sebelumnya hanya menggemakan nilai yang diminta).
+- `WnrCoreConfig.mockFallbackToNetwork` (default `true`): mock tanpa rule bisa gagal cepat.
+- `RequestCoalescer.clear()` yang tidak aman dihapus; `TokenBucket` menolak `count > capacity`
+  (sebelumnya bisa menggantung selamanya).
+
+### Dokumentasi
+
+- `docs/VERSI-FITUR.md` (baru): fitur tiap versi 1.0.0 → 2.1.1 + cara pakainya.
+- `docs/AUDIT-2.1.1.md` (baru): metode, temuan B-01…B-28, bukti, risiko tersisa, checklist rilis.
+- `docs/PANDUAN.md`: contoh `ProgressListener` diperbaiki, flag CLI diperbaiki (`-i/-o/-r/-p`),
+  versi diseragamkan.
+- `README.md`, `FEATURES.md`, `CHANGELOG.md`: angka & versi 2.1.1.
+
+### Diubah (perilaku)
+
+- Query memakai `%20` (bukan `+`).
+- Error 4xx tidak menaikkan counter circuit breaker.
+- `parse()` mengikuti konverter global.
+
+### Diperbaiki (audit lanjutan: RequestCoalescer & RateLimiter)
+
+Enam temuan konkurensi yang tidak terlihat pada test satu-thread, dibuktikan dengan beban paralel:
+
+- **`RequestCoalescer` klaim slot tidak atomik** — cek dan sisip memakai dua `withLock` terpisah,
+  sehingga dua pemanggil paralel bisa sama-sama menjadi pemilik dan **request terkirim dua kali**.
+  Reproduksi: 24 pemanggil paralel + gerbang, **3 dari 400 putaran** menghasilkan eksekusi ganda;
+  setelah perbaikan **0/400**. Klaim kini atomik dalam satu `withLock`, penghapusan hanya bila
+  slot masih miliknya.
+- **Pembatalan pemilik menulari penumpang** — penumpang menerima `CancellationException`
+  (bisa membatalkan scope-nya sendiri). Sekarang menjadi
+  `WnrResponse.Error(-1, "Request dibatalkan oleh pemanggil lain")` selama konteksnya masih aktif.
+- **`TokenBucket` menerima `count` negatif** — `tokens -= (-5)` justru **menambah** token melebihi
+  kapasitas. Validasi kini `count in 1..capacity`.
+- **Waktu tunggu dipotong bukan dibulatkan** — 333,3 ms menjadi 333 ms sehingga terjadi tidur
+  ganda; kini `ceil` (334 ms).
+- **`RateLimitInterceptor` bisa melampaui batas laju** — setelah tidur ia memanggil
+  `tryAcquire()` **tanpa** memeriksa hasilnya, jadi request tetap dikirim walau token gagal
+  diambil. Kini memakai `TokenBucket.tryAcquireWaiting()` (loop + batas waktu) dan
+  menggagalkan request dengan `IOException`, sambil menambah `rejectedRequests()`.
+- **Coalescing hanya bisa diatur global** — ditambah parameter `coalesce` pada
+  `WnrClient.getCoalesced()`.
+
+API aditif: `TokenBucket.tryAcquireWaiting()`, `RateLimitInterceptor.rejectedRequests()`,
+`RequestCoalescer.isInFlight()`.
+
+### Test
+
+- **94 lulus, 0 gagal** (12 kelas; sebelumnya 66 di 2.1.0).
+- `BugfixTest` (15 test), `CliTest` (3 test), `ConcurrencyFixTest` (10 test) baru.
+- Kompilasi 6 langkah: 0 error, 320 class.
+
+---
+
+## [2.1.0] — 2026-12-18
+
+Rilis "SDK modular yang siap dipakai dari IDE".
+
+### Ditambahkan
+
+**Modularisasi**
+- Modul baru `:wnr-annotations` (76 class anotasi, tanpa dependensi) dan `:wnr-tools`
+  (23 class generator/CLI). Urutan dependensi: `annotations → core → tools → sample`.
+- Setiap modul punya `build.gradle.kts` sendiri dengan `maven-publish`.
+
+**Gradle & IDE**
+- Gradle Wrapper resmi (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`,
+  properties 8.11.1) — repo bisa langsung dibuka & di-build dari Android Studio / IntelliJ IDEA.
+- `gradle.properties` (jvmargs, parallel, caching, code style) ikut di-commit.
+- `docs/INTEGRASI-IDE.md`: langkah Android Studio, IntelliJ, backend Kotlin, Maven,
+  termasuk `minSdk 21` + core library desugaring dan tabel troubleshooting.
+
+**Ketahanan**
+- `Retry-After` (RFC 7231): `RetryManager.parseRetryAfter()` mendukung format detik dan
+  tanggal HTTP; `WnrResponse.Error.retryAfterMs` diisi dari header dan diprioritaskan
+  `RetryManager` (dibatasi 60 detik).
+
+**Ekstensibilitas**
+- SPI `WnrConverter` + `GsonConverter` (default) + `RecordingConverter` (test) melalui
+  `WnrCoreConfig.converter` — bisa diganti Moshi/Jackson.
+
+**Streaming**
+- `@Streaming` akhirnya berfungsi: `WnrClient.executeStreaming()` → `WnrResponse<StreamedResponse>`
+  (`inputStream`, `contentType`, `contentLength`, `header()`, `readText()`, `close()`).
+  Tipe kembalian yang salah → `Error(-2)` dengan pesan jelas, bukan `ClassCastException`.
+
+### Diubah
+- `JsonSchemaExporter` dipisah jelas: `exportToSwaggerSchema()` (JSON contoh → OpenAPI) dan
+  `schemaForClass()/exportClassJson()` (data class → JSON Schema draft-07). Duplikat di
+  `com.wnr.core` dihapus.
+- Versi naik ke `2.1.0` (build, `WnrCoreConfig.VERSION`, dokumentasi).
+- `.gitignore`: `gradle.properties` tidak lagi diabaikan.
+
+### Diperbaiki (temuan audit)
+- Test `wnr-core` mengimpor `wnr-tools` (pelanggaran batas modul) → dipindah ke `wnr-tools`.
+- `.gitattributes` sempat tertimpa → dikembalikan + ditambah aturan wrapper.
+- Klaim dokumentasi yang tidak akurat (versi, koordinat, "belum diimplementasikan") dibersihkan.
+
+### Test
+- **66 unit test lulus, 0 gagal** (9 kelas; sebelumnya 50).
+- Audit modular: 6 langkah kompilasi terpisah (annotations, core, tools, test core, test tools,
+  sample) → 0 error, 272 class. Rincian: [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md).
+
+---
+
+## [2.0.0] — 2026-12-18
+
+Rilis besar: fitur profesional untuk kebutuhan produksi + toolchain modern.
+
+### Ditambahkan
+
+**Transport & API**
+- `@Multipart` + `@Part` benar-benar berfungsi (File, `ByteArray`, `RequestBody`, `String`, objek → JSON part).
+- Anotasi baru: `@QueryMap`, `@FieldMap`, `@HeaderMap`, `@Url`, `@Idempotent`.
+- `WnrClient.Builder.cache(dir, maxBytes)` — HTTP cache OkHttp.
+- `WnrClient.Builder.rateLimit(rps, burst)` — pembatas laju ringkas.
+- `WnrCoreConfig.callTimeoutSeconds` dan `WnrCoreConfig.userAgent`.
+- `WnrClient.getCoalesced()` + `RequestCoalescer`: request identik bersamaan → satu panggilan.
+- `WnrClient.close()` dan `client.coalescedJoins()`.
+- Query value di-encode sesuai RFC 3986 (spasi → `%20`, bukan `+`).
+
+**Ketahanan**
+- `TokenBucket` (clock bisa di-inject) dan `RateLimitInterceptor` (dengan `maxWaitMs`).
+
+**File**
+- `Downloader` + `DownloadOptions` + `DownloadResult`: resume via HTTP Range, verifikasi SHA-256,
+  file `.part`, cleanup otomatis.
+- `Downloader.sha256(file)` / `sha256(bytes)`.
+
+**JSON**
+- `JsonQuery`: akses nilai via path (`data.items[0].id`) tanpa membuat model.
+- `JsonSchemaExporter`: JSON Schema draft-07 dari `data class` (nullable, list, map, enum).
+- `ModelGeneratorTools.Options.mergeArrayElements` + `JsonSampleMerger`: array dengan bentuk
+  berbeda digabung menjadi satu class union; field yang tidak selalu ada menjadi nullable.
+
+**Paginasi**
+- `Page<T>` dan `Pager<T>` (`page()`, `pages()` sebagai `Flow`, `all()`).
+
+**Testing**
+- `MockEngine` (+ `MockRule`, `RecordedCall`): `@Mockable` dan `WnrCoreConfig.enableMocking`
+  kini benar-benar bekerja. Termasuk `MockEngine.interceptor()` dan `takeRequests()`.
+
+**Observability**
+- `WnrMetrics`: total/sukses/gagal/retry, rata-rata, p95, status code, statistik per endpoint,
+  normalisasi path dinamis, `summary()` siap log.
+
+**Dokumentasi**
+- `OpenApiGenerator`: OpenAPI 3.0.3 (JSON) + Markdown langsung dari interface beranotasi.
+- `docs/PANDUAN.md`: panduan lengkap Bahasa Indonesia (16 bab + cookbook).
+- `CHANGELOG.md` ini.
+
+**API `WnrResponse`**
+- Member baru: `getOrElse`, `getOrThrow`, `toResult`, `map`, `flatMap`, `recover`, `mapError`,
+  `peek`, `zip`.
+
+**Build**
+- Version catalog `gradle/libs.versions.toml` (satu tempat untuk semua versi).
+- Kotlin 2.1.0, jvmTarget 17 (bisa diturunkan ke 11 via `-PwnrTargetJvm=11`).
+- Kotlin 2.x compiler options block, `withJavadocJar()`, metadata POM (developer + SCM).
+- `settings.gradle.kts`: `pluginManagement` + `dependencyResolutionManagement`.
+
+### Diubah
+
+- `WnrResponse.recover()` mengembalikan `WnrResponse<T>` (sebelumnya `T`).
+- `WnrCoreConfig.VERSION` ditambahkan (`"2.0.0"`).
+- `WnrBanner` memakai versi runtime dan URL GitHub baru.
+- Semua URL domain lama (domain situs sebelumnya) diganti menjadi `https://github.com/wnr-code`.
+- Nomor versi proyek: `1.1.0` → `2.0.0`.
+
+### Diperbaiki
+
+- Parameter tanpa anotasi pada interface API kini memberi pesan error yang menjelaskan.
+- `@Part` tanpa `@Multipart` ditolak dengan pesan jelas (bukan error refleksi yang misterius).
+- p95 metrik memakai pembulatan ke atas (sampel kecil tidak lagi melaporkan nilai minimum).
+- Encoding query tidak lagi memakai `+` untuk spasi.
+
+### Test
+
+- 50 unit test lulus (sebelumnya 35), termasuk 15 test baru untuk fitur 2.0.0.
+- 0 error kompilasi pada 256 kelas.
+
+---
+
+## [1.1.0] — 2026-12-18
+
+### Diperbaiki
+- **Proyek tidak bisa di-build**: 118 error kompilasi di 18 file → 0.
+- Root `build.gradle.kts` yang hilang dibuat ulang.
+- `settings.gradle.kts` menunjuk modul yang tidak ada (`:app` → `:sample-app`).
+- `MainActivity.kt` kosong diganti `SampleApp.kt` yang benar-benar berjalan.
+- `WnrResponseExt.parse()` tidak lagi menelan exception tanpa jejak.
+- Duplikasi `isSuccess()`/`isError()` yang membingungkan dihapus.
+- `RetryManager` tidak lagi me-retry error 4xx non-transient.
+- `CircuitBreaker` diberi `forceReset()` dan penanganan thread yang benar.
+
+### Ditambahkan
+- `AUDIT_REPORT.md`, `README.md` baru, `FEATURES.md`.
+- Test suite: `WnrResponseTest`, `RetryManagerTest`, `RequestTrackingTest`, `WnrRequestTest`,
+  `ModelGeneratorToolsTest`, `WnrClientTest` (MockWebServer).
+- `.gitignore` untuk output tool.
+
+---
+
+## [1.0.0] — 2025-04-10
+
+Rilis awal: HTTP client, anotasi gaya Retrofit, parser JSON, generator model, retry,
+circuit breaker, upload/download.

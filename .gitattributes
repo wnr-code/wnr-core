@@ -24,3 +24,8 @@ LICENSE text
 *.gif binary
 *.webp binary
 
+
+# Gradle Wrapper (skrip harus executable & LF)
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+gradle/wrapper/gradle-wrapper.jar binary

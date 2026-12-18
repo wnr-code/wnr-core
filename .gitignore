@@ -30,8 +30,8 @@ build/
 .gradle/caches/
 .gradle/wrapper/
 
-# Local Gradle properties
-gradle.properties
+# Catatan: gradle.properties SENGAJA ikut di-commit (butuh jvmargs & parallel).
+# Override pribadi taruh di ~/.gradle/gradle.properties
 *.kts~
 
 # =========================================
@@ -67,3 +67,11 @@ local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# =========================================
+# ✅ Output tools wnr-core
+# =========================================
+output-model/
+ai-enhanced-doc.md
+wnroke_validation_log.txt
+fingerprint_db.txt

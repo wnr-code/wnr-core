@@ -2,7 +2,7 @@
  * Nama File    : WnrResponseExt.kt
  * Versi        : v1.0.0-InfinityEdition
  * Dibuat Pada  : 08 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
@@ -15,19 +15,25 @@
  * ⚙️ Digunakan di: API Client, Testing, Parsing, UI Binding
  *
  * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
- * Situs Utama  : https://wnr.app
+ * Situs Utama  : https://github.com/wnr-code
  */
 
  package com.wnr.core
 
+ import com.google.gson.reflect.TypeToken
+
  /**
   * Mengubah WnrResponse<String> menjadi WnrResponse<T>
+  *
+  * Memakai [WnrCoreConfig.converter] sehingga konverter kustom (Moshi/Jackson)
+  * ikut dipakai — dulu fungsi ini selalu memakai Gson langsung (bug 2.1.1).
   */
  inline fun <reified T> WnrResponse<String>.parse(): WnrResponse<T> {
      return when (this) {
          is WnrResponse.Success -> {
              try {
-                 val parsed = JsonParser.fromJson<T>(this.data)
+                 val type = object : TypeToken<T>() {}.type
+                 val parsed: T = WnrCoreConfig.converter.fromJson(this.data, type)
                  WnrResponse.Success(parsed)
              } catch (e: Exception) {
                  WnrResponse.Error(
@@ -38,7 +44,7 @@
              }
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
@@ -67,7 +73,7 @@
      return when (this) {
          is WnrResponse.Success -> {
              try {
-                 val parsed = JsonParser.toList<T>(this.data)
+                 val parsed: List<T> = WnrCoreConfig.converter.fromJson(this.data, object : TypeToken<List<T>>() {}.type)
                  WnrResponse.Success(parsed)
              } catch (e: Exception) {
                  WnrResponse.Error(
@@ -78,7 +84,7 @@
              }
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
@@ -97,8 +103,12 @@
              )
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
  
+/** Cast aman: `WnrResponse.Error` bersifat invariant, sehingga perlu cast eksplisit. */
+@PublishedApi
+@Suppress("UNCHECKED_CAST")
+internal fun <T> WnrResponse<*>.asError(): WnrResponse<T> = this as WnrResponse<T>

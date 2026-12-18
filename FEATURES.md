@@ -1,53 +1,147 @@
+# 📊 Status Fitur WNR Core 2.1.1
 
-# 📦 Fitur Library `wnr-core`
-
-🔧 Versi: `1.0.0` · Diperbarui: 09 April 2025  
-🧠 Engine: `wnr-intelli-AEP` · Dibangun oleh: `AEP` · Situs: [https://wnr.app](https://wnr.app)
-
----
-
-## ✨ Fitur Utama
-
-Berikut adalah daftar fitur lengkap yang tersedia di dalam library `wnr-core`:
-
-- ✅ **WnrRequest** - Builder HTTP universal: mendukung GET, POST, PUT, PATCH, DELETE dengan fluent API.
-- ✅ **WnrClient** - HTTP client wrapper ringan berbasis OkHttp dengan logging, debug mode, dan support Interceptor.
-- ✅ **WnrCallAdapter** - Adaptasi otomatis response ke `WnrResponse<T>` dan mendukung `suspend`, `Flow`, atau normal.
-- ✅ **WnrResponse / Ext / FunctionalExt** - Response wrapper elegan seperti `Success`, `Error`, `Loading`, dengan fitur `map`, `fold`, dll.
-- ✅ **WnrServiceGenerator** - Auto-invoke interface API dengan anotasi seperti @GET/@POST + refleksi otomatis.
-- ✅ **WnrClientBuilder** - Build service retrofit-style dengan `baseUrl` dan `Interceptor` otomatis.
-- ✅ **WnrInvocationHandler** - Engine core dynamic proxy berbasis anotasi (GET, POST, Query, Header, Body, RetryPolicy).
-- ✅ **AutoModelGenerator** - JSON → DataClass otomatis (support nested, @SerializedName, KotlinxSerializable).
-- ✅ **RecursiveModelGenerator** - Alternatif model generator rekursif dari data JSON dinamis.
-- ✅ **KotlinxJsonParser** - Parser JSON aman berbasis kotlinx.serialization, support toModel, toMap, toList.
-- ✅ **JsonParser** - Gson-based parser universal untuk Android/backend, mendukung mapping dari/to Map & List.
-- ✅ **JsonValidator** - Validasi JSON terhadap model Kotlin. Support `isValid`, `validateWithReport`.
-- ✅ **JsonSchemaExporter** - Export schema data class ke JSON Schema format (open standard).
-- ✅ **Logger** - Smart logger dengan support verbose, warning, error (auto aktif saat debugMode).
-- ✅ **WnrCoreConfig** - Global config switch seperti debugMode, retryCount, baseURL default, timeout.
-- ✅ **ValidationLogger** - Pencatat hasil validasi JSON ke file log untuk kebutuhan CI/debug/reporting.
-- ✅ **CircuitBreaker** - Pemutus alur request jika gagal berulang, otomatis reset setelah cooldown.
-- ✅ **RetryManager** - Retry otomatis dengan exponential backoff + log + threshold.
-- ✅ **AntiDuplicateInterceptor** - Cegah request duplikat berdasarkan fingerprint hash.
-- ✅ **RequestHistoryTracker** - Tracking request fingerprint secara in-memory.
-- ✅ **RequestFingerprint** - Hash generator unik untuk HTTP request, support HMAC/SHA256.
-- ✅ **FingerprintDatabase** - Penyimpanan fingerprint persistent berbasis file.
-- ✅ **TokenAuthInterceptor** - Interceptor untuk injeksi token header secara otomatis.
-- ✅ **UploadProgressInterceptor** - Track upload progress file besar (listener onProgress, onError, onComplete).
-- ✅ **DownloadHelper + Listener** - Download file dengan listener event, support progress dan error.
-- ✅ **WnrBanner** - ASCII powered-by banner ⚡ untuk semua tool bawaan WNR.
-- ✅ **AiEnhancedProcessor** - Scanner anotasi @AiEnhanced untuk deteksi AI usage pada class/fungsi.
-- ✅ **AutoMarkdownDocGenerator** - Generator dokumentasi otomatis dari anotasi dan struktur API.
-- ✅ **ModelGeneratorTools** - Helper CLI-friendly untuk generate model dari berbagai format.
-- ✅ **WnrLogReader (CLI)** - Reader log terminal untuk file log debug WNR Core.
-- ✅ **WnrModelGenCli** - CLI parser JSON ke Kotlin data class dengan nested detection dan serializer.
-- ✅ **WnrAnnotations** - Kumpulan anotasi untuk GET, POST, PUT, DELETE, PATCH, Header, Body, Query, RetryPolicy.
-- ✅ **Unit Test (JsonMapperTest)** - Uji parsing round-trip JSON ke Model, validasi, map ↔ model, dll.
+🔧 Versi: `2.1.1` · Diperbarui: 18 Desember 2026
+Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 ---
 
-🚀 Siap digunakan untuk:
-- Proyek Android (ViewModel, Retrofit, Compose)
-- CLI Tools, JSON Validator, Model Generator
-- CI/CD Pipeline dengan Validasi dan Logging otomatis
-- HTTP Client Backend JVM/Server
+## 1. Transport HTTP
+
+| Fitur | Status | Kelas | Catatan |
+|---|---|---|---|
+| GET/POST/PUT/PATCH/DELETE | ✅ | `WnrClient` | timeout & logging bawaan |
+| Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
+| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.1`, tidak menimpa UA pemanggil |
+| HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
+| Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | `tryAcquireWaiting` + `rejectedRequests()`; clock bisa di-inject |
+| Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | klaim slot atomik; 24 pemanggil paralel → 1 request (400 putaran, 0 dobel) |
+| Timeout total per call | ✅ | `WnrCoreConfig.callTimeoutSeconds` | 0 = tanpa batas |
+| `close()` / shutdown | ✅ | `WnrClient.close()` | dispatcher + pool + cache |
+| Streaming body (`@Streaming`) | 🟡 | `executeStreaming`, `StreamedResponse` | kode + jalur error teruji; sukses belum diuji server nyata |
+| Konverter JSON yang bisa diganti | ✅ | `WnrConverter`, `GsonConverter` | diuji: konverter kustom benar-benar dipakai |
+| Payload model untuk `suspend` | ✅ | `WnrCallAdapter.payloadTypeOf` | **diperbaiki di 2.1.1** (dulu String mentah) |
+| Circuit breaker hanya untuk error transien | ✅ | `CircuitBreaker`, `RetryManager.isTransientFailure` | **diperbaiki di 2.1.1** (4xx tidak membuka breaker) |
+
+## 2. API beranotasi
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| `@GET @POST @PUT @DELETE @PATCH` | ✅ | path dengan `{placeholder}` |
+| `@Path @Query @QueryMap @Header @HeaderMap @Headers @Body @Field @FieldMap` | ✅ | header/query/body dinamis |
+| `@Multipart` + `@Part` | ✅ | File, ByteArray, RequestBody, String, objek→JSON |
+| `@FormUrlEncoded` | ✅ | form-urlencoded |
+| `@Url` | ✅ | override path dari parameter |
+| `@RetryPolicy` | ✅ | override retry per fungsi |
+| `@Mockable` | ✅ | dipakai `MockEngine` saat mocking aktif |
+| `suspend`, `Flow`, blocking | ✅ | dipilih otomatis dari signature |
+| Pesan error saat parameter tanpa anotasi | ✅ | menyebut anotasi yang harus dipakai |
+| `@Streaming` respons besar | 🟡 | ada (`StreamedResponse`), belum ada test integrasi |
+| Konverter/ConverterFactory pluggable | ✅ | `WnrConverter` (1 konverter global) |
+| CallAdapter berlapis (Rx/Flow/custom) | ❌ | Flow & suspend sudah ada |
+
+## 3. Hasil & komposisi (`WnrResponse`)
+
+| Fitur | Status |
+|---|---|
+| `Success` / `Error` / `Loading` | ✅ |
+| `map`, `flatMap`, `recover`, `mapError`, `peek`, `zip` | ✅ |
+| `getOrNull`, `getOrElse`, `getOrThrow`, `toResult` | ✅ |
+| `throwableOrNull()` (pengganti `getThrowable`) | ✅ |
+| `fold`, `onSuccess`, `onError`, `asFlow` (extension) | ✅ |
+
+## 4. Ketahanan
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| Retry backoff eksponensial + jitter | ✅ | 4xx tidak di-retry kecuali 408/429 |
+| Circuit breaker | ✅ | `forceReset()` tersedia |
+| Anti double-submit | ✅ | `AntiDuplicateInterceptor` (opsional) |
+| Retry dari header `Retry-After` (detik & tanggal HTTP) | ✅ | diuji parser + perilaku retry |
+| Retry budget global | ❌ | — |
+
+## 5. File
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| Upload dengan progress | ✅ | `uploadFile` + `ProgressListener` |
+| Upload multipart | ✅ | lewat anotasi `@Multipart`/`@Part` |
+| Download callback + cancel | ✅ | `WnrClient.download` |
+| Download resume (HTTP Range) | ✅ | `Downloader` + file `.part` |
+| Verifikasi SHA-256 | ✅ | teruji dengan nilai hash nyata |
+| Download paralel terkelola | 🟡 | bisa, tapi belum ada helper khusus |
+
+## 6. JSON
+
+| Fitur | Status | Kelas |
+|---|---|---|
+| Parse model / List / Map | ✅ | `JsonParser` (Gson) |
+| Parse via kotlinx.serialization | 🟡 | `KotlinxJsonParser` (butuh plugin di modul pemakai) |
+| Validasi JSON ↔ model + laporan | ✅ | `JsonValidator` |
+| Ambil nilai via path (`a.b[0].c`) | ✅ | `JsonQuery` |
+| JSON Schema draft-07 dari class | ✅ | `JsonSchemaExporter` |
+| Pretty-print | ❌ | pakai `GsonBuilder` milik pemakai |
+
+## 7. Generator kode & dokumentasi
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| JSON → `data class` (nested, list) | ✅ | `ModelGeneratorTools`, `AutoModelGenerator` |
+| Union array (bentuk berbeda) | ✅ | field yang hilang jadi nullable (teruji) |
+| `@SerializedName` / `@SerialName` | ✅ | mode GSON / KOTLINX |
+| Escape keyword Kotlin | ✅ | backtick |
+| CLI generator | ✅ | `WnrModelGenCli` |
+| OpenAPI 3.0.3 dari interface | ✅ | `OpenApiGenerator.generate()` (teruji) |
+| Markdown dari interface | ✅ | `OpenApiGenerator.markdown()` |
+| Markdown dari anotasi AI | ✅ | `AutoMarkdownDocGenerator` |
+| Plugin Gradle generate-on-build | ❌ | kandidat 2.1 |
+
+## 8. Testing & observability
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| Mock engine + rekaman request | ✅ | `MockEngine` (teruji) |
+| Interceptor mock untuk client sendiri | ✅ | `MockEngine.interceptor()` |
+| Metrik (count, avg, p95, per-endpoint) | ✅ | `WnrMetrics` (teruji) |
+| Normalisasi path (`/users/123` → `/users/{id}`) | ✅ | teruji |
+| Logging + redaksi header sensitif | ✅ | `Logger` |
+| Log ke file | 🟡 | `enableLogToFile` (config) |
+| Trace/OpenTelemetry ekspor | ❌ | — |
+| Coverage (JaCoCo) | ❌ | — |
+
+## 9. Paginasi
+
+| Fitur | Status |
+|---|---|
+| Ambil satu halaman | ✅ |
+| Aliran halaman (`Flow`) dengan batas | ✅ |
+| Kumpulkan semua item | ✅ |
+| Berhenti otomatis saat kosong/`hasMore=false` | ✅ |
+
+## 10. Platform & build
+
+| Hal | Status |
+|---|---|
+| Kotlin 2.1.x, JVM target 17 | ✅ |
+| Version catalog (`gradle/libs.versions.toml`) | ✅ |
+| **SDK modular**: `wnr-annotations` / `wnr-core` / `wnr-tools` | ✅ | kompilasi terpisah 0 error |
+| Gradle Wrapper 8.11.1 (`./gradlew`) | ✅ | jar resmi dari tag Gradle v8.11.1 |
+| Maven publish + sources/javadoc jar | ✅ | `publishToMavenLocal` |
+| Android Studio / IntelliJ IDEA | ✅ | panduan: `docs/INTEGRASI-IDE.md` |
+| Android (API 21+, desugaring) | 🟡 | belum diuji di device pada ronde ini |
+| Kotlin Multiplatform | ❌ |
+| Maven Central (signing + Sonatype) | ❌ | baru JitPack + mavenLocal |
+| JaCoCo coverage | ❌ |
+
+---
+
+## Ringkasan angka
+
+- Kelas terkompilasi: **320** (annotations 76 · core 109 · tools 24 · test 104 · sample 7)
+- Unit test: **94 lulus, 0 gagal** (12 kelas)
+- Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
+- Error kompilasi: **0** (baseline sebelum audit: 118)
+- Akses `internal` lintas modul: **0** · kelas duplikat: **0**
+
+Cara memverifikasi sendiri: lihat **Verifikasi** di [`README.md`](README.md),
+audit rilis ini di [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md), riwayat fitur tiap versi di
+[`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md), dan audit besar 1.1.0 di [`AUDIT_REPORT.md`](AUDIT_REPORT.md).

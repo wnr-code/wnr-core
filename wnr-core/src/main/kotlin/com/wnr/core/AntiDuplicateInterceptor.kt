@@ -1,67 +1,63 @@
 /**
  * Nama File    : AntiDuplicateInterceptor.kt
- * Versi        : v3.0.0-FingerprintShieldX
- * Dibuat Pada  : 10 April 2025
- * Dibuat Oleh  : wnr-code (https://wnr.app)
+ * Versi        : v3.1.0-AuditFix
+ * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Pengembang   : AEP
- * Engine AI    : wnr-intelli-AEP
  *
  * Deskripsi    :
- * Interceptor anti-spam & anti-duplikat berbasis fingerprint request unik.
- * Berguna untuk:
- * ✅ Prevent brute-force & spam submit
- * ✅ Hindari double-click pada UI
- * ✅ Integrasi aman dengan CircuitBreaker
- * ✅ Mode runtime-only atau persistent tracking
+ * Interceptor anti double-submit berbasis fingerprint request.
  *
- * Fitur:
- * 🔒 Auto-block duplikasi dengan logging pintar
- * ⚙️ Config-aware: mengikuti WnrCoreConfig
- * 🧠 Bisa digunakan di Debug, Production, dan CI Mode
+ * Catatan audit (2026-12), BUG yang diperbaiki:
+ * 1. Dulu fingerprint disimpan SEBELUM request dikirim dan tidak pernah kedaluwarsa,
+ *    akibatnya request yang sama tidak bisa dikirim lagi selamanya (dan retry selalu
+ *    diblokir → request sukses pertama bisa berubah jadi error).
+ * 2. Sekarang: fingerprint dicek hanya dalam jendela waktu `duplicateWindowMs`,
+ *    disimpan SETELAH request berhasil dikirim, dan request yang sedang di-retry
+ *    (tag `WnrClient.RetryMarker`) otomatis dilewatkan.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import okhttp3.Interceptor
- import okhttp3.Response
- import java.io.IOException
- 
- class AntiDuplicateInterceptor(
-     private val usePersistent: Boolean = false
- ) : Interceptor {
- 
-     override fun intercept(chain: Interceptor.Chain): Response {
-         val request = chain.request()
-         val fingerprint = RequestFingerprint.from(request)
- 
-         // === 1. Cek apakah fingerprint sudah pernah dikirim ===
-         val isDuplicate = if (usePersistent) {
-             FingerprintDatabase.exists(fingerprint)
-         } else {
-             RequestHistoryTracker.exists(fingerprint)
-         }
- 
-         if (isDuplicate) {
-             if (WnrCoreConfig.debugMode || WnrCoreConfig.enableLogging) {
-                 Logger.log("🛑 [DUPLICATE BLOCKED] Request fingerprint sudah ada: $fingerprint")
-             }
- 
-             throw IOException("🚫 Request diblokir (duplikat): $fingerprint")
-         }
- 
-         // === 2. Simpan fingerprint untuk tracking selanjutnya ===
-         if (usePersistent) {
-             FingerprintDatabase.save(fingerprint)
-         } else {
-             RequestHistoryTracker.add(fingerprint)
-         }
- 
-         if (WnrCoreConfig.debugMode) {
-             Logger.log("✅ [PASSED] Request diteruskan: $fingerprint")
-         }
- 
-         // === 3. Lanjutkan request ===
-         return chain.proceed(request)
-     }
- }
- 
+import okhttp3.Interceptor
+import okhttp3.Response
+import java.io.IOException
+
+class AntiDuplicateInterceptor(
+    private val usePersistent: Boolean = false
+) : Interceptor {
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+
+        // Retry dari client yang sama tidak boleh dianggap duplikat.
+        if (request.tag(WnrClient.RetryMarker::class.java) != null) {
+            return chain.proceed(request)
+        }
+
+        val fingerprint = RequestFingerprint.from(request)
+        val isDuplicate = if (usePersistent) {
+            FingerprintDatabase.exists(fingerprint)
+        } else {
+            RequestHistoryTracker.exists(fingerprint)
+        }
+
+        if (isDuplicate) {
+            if (WnrCoreConfig.debugMode || WnrCoreConfig.enableLogging) {
+                Logger.log("🛑 [DUPLICATE BLOCKED] Request fingerprint sudah ada: $fingerprint")
+            }
+            throw IOException("🚫 Request diblokir (duplikat): $fingerprint")
+        }
+
+        val response = chain.proceed(request)
+
+        // Simpan hanya jika request benar-benar sampai ke server.
+        if (response.isSuccessful) {
+            if (usePersistent) FingerprintDatabase.save(fingerprint) else RequestHistoryTracker.add(fingerprint)
+            if (WnrCoreConfig.debugMode) {
+                Logger.log("✅ [PASSED] Request diteruskan: $fingerprint")
+            }
+        }
+
+        return response
+    }
+}
