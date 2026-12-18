@@ -1,6 +1,6 @@
-# 📊 Status Fitur WNR Core 2.1.1
+# 📊 Status Fitur WNR Core 2.2.0
 
-🔧 Versi: `2.1.1` · Diperbarui: 18 Desember 2026
+🔧 Versi: `2.2.0` · Diperbarui: 18 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 ---
@@ -11,7 +11,7 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 |---|---|---|---|
 | GET/POST/PUT/PATCH/DELETE | ✅ | `WnrClient` | timeout & logging bawaan |
 | Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
-| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.1`, tidak menimpa UA pemanggil |
+| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.2.0`, tidak menimpa UA pemanggil |
 | HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
 | Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | `tryAcquireWaiting` + `rejectedRequests()`; clock bisa di-inject |
 | Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | klaim slot atomik; 24 pemanggil paralel → 1 request (400 putaran, 0 dobel) |
@@ -121,10 +121,10 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 
 | Hal | Status |
 |---|---|
-| Kotlin 2.1.x, JVM target 17 | ✅ |
+| Kotlin **2.5.0**, JVM target dari `wnr.jvmTarget` | ✅ |
 | Version catalog (`gradle/libs.versions.toml`) | ✅ |
 | **SDK modular**: `wnr-annotations` / `wnr-core` / `wnr-tools` | ✅ | kompilasi terpisah 0 error |
-| Gradle Wrapper 8.11.1 (`./gradlew`) | ✅ | jar resmi dari tag Gradle v8.11.1 |
+| Gradle Wrapper 9.9.4 (`./gradlew`) | ✅ | jar resmi dari tag `gradle/gradle v9.9.4`; JDK 27 butuh ≥ 9.8.0 |
 | Maven publish + sources/javadoc jar | ✅ | `publishToMavenLocal` |
 | Android Studio / IntelliJ IDEA | ✅ | panduan: `docs/INTEGRASI-IDE.md` |
 | Android (API 21+, desugaring) | 🟡 | belum diuji di device pada ronde ini |

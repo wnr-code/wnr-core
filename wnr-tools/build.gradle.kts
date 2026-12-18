@@ -6,24 +6,45 @@ plugins {
 
 description = "WNR Core Tools — generator model JSON, OpenAPI/Markdown, CLI"
 
+// ===== Target bytecode: SATU sumber kebenaran (gradle.properties → wnr.jvmTarget) =====
+// Toolchain tidak dipaku: build tetap jalan di JDK 17–27 apa pun (JDK 27 baru bisa
+// menjalankan Gradle sejak 9.8). Hasil kompilasi tetap bytecode wnr.jvmTarget.
+val wnrJvmTarget: Int = (findProperty("wnr.jvmTarget")
+    ?: findProperty("wnrTargetJvm")   // nama lama, tetap didukung
+    ?: "17").toString().toInt()
+
+val wnrToolchainJvm: Int? = (findProperty("wnr.toolchainJvm"))?.toString()?.toIntOrNull()
+
+require(wnrJvmTarget in 8..27) {
+    "wnr.jvmTarget=$wnrJvmTarget tidak didukung (pakai 11, 17, 21, atau 25)"
+}
+require(wnrToolchainJvm == null || wnrToolchainJvm == wnrJvmTarget) {
+    "wnr.toolchainJvm ($wnrToolchainJvm) harus sama dengan wnr.jvmTarget ($wnrJvmTarget); " +
+        "kalau tidak, Kotlin dan Java mengompilasi ke versi bytecode berbeda."
+}
+
 java {
-    toolchain { languageVersion.set(JavaLanguageVersion.of(17)) }
+    val tc = wnrToolchainJvm
+    if (tc != null) {
+        toolchain { languageVersion.set(JavaLanguageVersion.of(tc)) }
+    } else {
+        // Tanpa toolchain: selaraskan target Java dengan Kotlin supaya tidak memicu
+        // error Gradle "Inconsistent JVM-target compatibility".
+        sourceCompatibility = JavaVersion.toVersion(wnrJvmTarget)
+        targetCompatibility = JavaVersion.toVersion(wnrJvmTarget)
+    }
     withSourcesJar()
 }
 
-// Target bytecode: default 17, turunkan ke 11 untuk Android lama via -PwnrTargetJvm=11
-val wnrTargetJvm: Int = (findProperty("wnrTargetJvm") as String?)?.toIntOrNull() ?: 17
-
 kotlin {
     compilerOptions {
-        jvmTarget.set(
-            when (wnrTargetJvm) {
-                11 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
-                21 -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
-                else -> org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-            }
-        )
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(wnrJvmTarget.toString()))
     }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    // --release membatasi API JDK ke versi target (mis. tetap 17 walau javac-nya JDK 27).
+    options.release.set(wnrJvmTarget)
 }
 
 dependencies {

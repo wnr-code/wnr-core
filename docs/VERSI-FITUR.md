@@ -4,7 +4,7 @@ Dokumen ini menjawab dua pertanyaan sekaligus:
 1. **Setiap versi menambahkan/memperbaiki apa?**
 2. **Bagaimana cara memakai fitur itu?** (contoh kode yang bisa langsung dicoba)
 
-Versi terbaru: **2.1.1** · Koordinat: `com.github.wnr-code:wnr-core:2.1.1`
+Versi terbaru: **2.2.0** · Koordinat: `com.github.wnr-code:wnr-core:2.2.0`
 Panduan lengkap: [`PANDUAN.md`](PANDUAN.md) · Audit: [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md) · Status: [`../FEATURES.md`](../FEATURES.md)
 
 Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
@@ -20,6 +20,7 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 2.0.0 | Fitur profesional (mock, metrik, paginasi, OpenAPI) | 14 | 50 |
 | 2.1.0 | SDK modular + wrapper + Retry-After + streaming | 7 | 66 |
 | 2.1.1 | Audit bugfix (payload type suspend, breaker, encoding, konkurensi) | 0 (22 perbaikan) | 94 |
+| 2.2.0 | Kompatibilitas toolchain: JDK 17–27, Gradle 9.9.4, Kotlin 2.5.0 | 0 (toolchain) | kompilasi ulang ✅ |
 
 ---
 
@@ -318,6 +319,31 @@ repeat(10) { api.cari("tidak-ada") }   // 404 berulang tidak membuka circuit bre
 ```
 
 ---
+
+## 2.2.0 — Kompatibel JDK 17 s/d 27
+
+Bukan fitur baru: rilis ini memperbaiki **toolchain** agar proyek bisa di-build di JDK modern
+(termasuk JDK 27). Rincian teknis: [`KOMPATIBILITAS-JDK.md`](KOMPATIBILITAS-JDK.md).
+
+| Perubahan | Sebelum | Sesudah | Cara memakai |
+|---|---|---|---|
+| Gradle Wrapper | 8.11.1 (maks. JDK 23) | **9.9.4** (JDK 27 butuh ≥ 9.8.0) | `./gradlew build` di JDK 17–27 |
+| Kotlin | 2.1.0 | **2.5.0** (min. Gradle 8.14) | otomatis dari `libs.versions.toml` |
+| Sumber versi target | 4 tempat terpisah + `-PwnrTargetJvm` | satu properti | `wnr.jvmTarget` di `gradle.properties` |
+| Toolchain | dipaku 17 di setiap modul | mengikuti JDK aktif (opsional dipaku) | `-Pwnr.toolchainJvm=17` |
+| `sample-app` | hardcode 17 | mengikuti properti | — |
+
+```bash
+# JDK 27 (atau 17/21/23/24/25/26) — cukup wrapper di repo
+./gradlew :wnr-core:test
+
+# ganti target bytecode tanpa menyentuh build file
+./gradlew build -Pwnr.jvmTarget=21
+```
+
+```kotlin
+println(WnrCoreConfig.VERSION)   // "2.2.0"
+```
 
 ## Matriks fitur per versi
 

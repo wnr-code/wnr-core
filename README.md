@@ -1,4 +1,4 @@
-# 🧠 WNR Core 2.1.1 — SDK modular Kotlin
+# 🧠 WNR Core 2.2.0 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
@@ -6,8 +6,8 @@
 > Android Studio, IntelliJ IDEA, atau proyek backend Kotlin.
 
 [![Kotlin](https://img.shields.io/badge/kotlin-2.1.x-orange?style=flat-square)](https://kotlinlang.org)
-[![Gradle](https://img.shields.io/badge/gradle-8.11.1%20(wrapper)-02303A?style=flat-square)](#-mulai-cepat)
-[![JVM](https://img.shields.io/badge/JVM-17%2B-blue?style=flat-square)](#-kompatibilitas)
+[![Gradle](https://img.shields.io/badge/gradle-9.9.4%20(wrapper)-02303A?style=flat-square)](#-mulai-cepat)
+[![JVM](https://img.shields.io/badge/JVM-17%E2%80%9327-blue?style=flat-square)](#-kompatibilitas)
 [![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-integrasi-ide)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-94%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
@@ -18,6 +18,7 @@
 |---|---|
 | [`docs/PANDUAN.md`](docs/PANDUAN.md) | panduan lengkap 16 bab + cookbook (Bahasa Indonesia) |
 | [`docs/INTEGRASI-IDE.md`](docs/INTEGRASI-IDE.md) | Android Studio, IntelliJ IDEA, backend Kotlin, Maven |
+| [`docs/KOMPATIBILITAS-JDK.md`](docs/KOMPATIBILITAS-JDK.md) | **JDK 17–27**: syarat Gradle, sumber versi, troubleshooting |
 | [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
 | [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
 | [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
@@ -124,9 +125,9 @@ Buka dengan **Android Studio / IntelliJ IDEA** → *Open* → pilih folder root.
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.1.1")        // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.1.1") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.1.1")       // generator (build-time)
+    implementation("com.github.wnr-code:wnr-core:2.2.0")        // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:2.2.0") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:2.2.0")       // generator (build-time)
 }
 ```
 
@@ -156,6 +157,31 @@ when (val res = api.getUser(7)) {
 ```
 
 ---
+
+## ☕ Fitur 2.2.0 — kompatibel JDK 17 s/d 27
+
+Rilis ini **tidak mengubah API**; fokusnya membuat proyek benar-benar bisa di-build di
+JDK modern (termasuk **JDK 27** yang Anda pakai sekarang).
+
+| Masalah sebelum 2.2.0 | Sesudah |
+|---|---|
+| Wrapper Gradle **8.11.1** hanya bisa jalan sampai JDK 23 → di JDK 24+ `./gradlew` gagal start | Wrapper **9.9.4** (JDK 27 butuh ≥ 9.8.0) |
+| Kotlin **2.1.0** (Gradle 9 tidak didukung) | Kotlin **2.5.0** (min. Gradle 8.14, diuji bersama Gradle 9.x) |
+| `toolchain 17` dipaku di 4 file → `No matching toolchains found` bila mesin hanya punya JDK 27 | toolchain mengikuti JDK yang menjalankan Gradle; bytecode tetap 17 |
+| `-PwnrTargetJvm=21` menghasilkan toolchain 17 + target 21 (mustahil) | satu properti `wnr.jvmTarget`, divalidasi |
+| `sample-app` hardcode 17, mengabaikan properti | mengikuti `wnr.jvmTarget` |
+
+```properties
+# gradle.properties — satu sumber kebenaran
+wnr.jvmTarget=17      # 11 / 17 / 21 / 25
+```
+
+```bash
+./gradlew build                 # jalan di JDK 17–27
+./gradlew build -Pwnr.toolchainJvm=17   # opsional: paku JDK kompilasi
+```
+
+Detail & tabel resmi: [`docs/KOMPATIBILITAS-JDK.md`](docs/KOMPATIBILITAS-JDK.md).
 
 ## 🐞 Fitur 2.1.1 (perbaikan bug)
 

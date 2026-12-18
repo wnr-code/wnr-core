@@ -22,7 +22,7 @@ import java.io.File
 
 object WnrLogReader {
 
-    private const val VERSION = "v2.1.1"
+    private const val VERSION = "v2.2.0"
 
     @JvmStatic
     fun main(args: Array<String>) {

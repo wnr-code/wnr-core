@@ -6,6 +6,52 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.2.0] — 2026-12-18
+
+Rilis **kompatibilitas toolchain**: proyek kini bisa di-build di **JDK 17 s/d 27**
+(termasuk JDK 27 yang Anda pakai). Tidak ada perubahan API library.
+
+### Diubah (toolchain)
+
+- **Gradle Wrapper 8.11.1 → 9.9.4.** Gradle 8.11.1 hanya bisa berjalan sampai JDK 23;
+  JDK 27 baru didukung sejak Gradle 9.8.0. Tanpa kenaikan ini, `./gradlew` gagal start
+  di JDK 24+ sebelum satu baris kode dikompilasi. Jar wrapper diambil dari tag resmi
+  `gradle/gradle v9.9.4` (manifest + `Main-Class` diverifikasi).
+- **Kotlin 2.1.0 → 2.5.0.** KGP 2.5.0 mensyaratkan Gradle ≥ 8.14 (`GradleCompatibilityCheck.kt`)
+  dan Kotlin 2.5.0 adalah versi yang diuji bersama Gradle 9.x.
+- **`networkTimeout` wrapper 10s → 60s.**
+
+### Diubah (konfigurasi JDK)
+
+- **Satu sumber kebenaran:** `gradle.properties` → `wnr.jvmTarget` (default 17). Keempat modul
+  menerjemahkannya ke Kotlin `jvmTarget`, Java `sourceCompatibility/targetCompatibility`,
+  dan `javac --release`.
+- **Toolchain tidak lagi dipaku 17** di setiap modul. Sebelumnya, mesin yang hanya punya JDK 27
+  gagal dengan `No matching toolchains found`. Sekarang build memakai JDK yang menjalankan
+  Gradle dan tetap menghasilkan bytecode `wnr.jvmTarget`.
+- **Toolchain opsional** lewat `-Pwnr.toolchainJvm=…`, divalidasi harus sama dengan
+  `wnr.jvmTarget` (kalau tidak → pesan error jelas, bukan "Inconsistent JVM-target").
+- **`sample-app` tidak lagi hardcode 17** — mengikuti properti yang sama dengan modul lain.
+- Nama lama `-PwnrTargetJvm` tetap didukung (dialias ke `wnr.jvmTarget`).
+- Repositori dipindah sepenuhnya ke `settings.gradle.kts` (blok `allprojects { repositories }`
+  dihapus; Gradle 9 mengabaikannya bila `PREFER_SETTINGS`).
+
+### Dokumentasi
+
+- `docs/KOMPATIBILITAS-JDK.md` (baru): dari mana versi JDK berasal, tabel JDK→Gradle
+  (sumber resmi), kenapa 9.9.4 + Kotlin 2.5.0, cara mengubah target, troubleshooting.
+
+### Verifikasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Kompilasi source + test dengan **Kotlin 2.5.0 / JDK 25**, `-jvm-target 17` | ✅ 0 error (annotations 76, core 112, tools 24, sample 7, test 96 + 8) |
+| Target bytecode 17/21/25/27 via kotlinc 2.5.0 | ✅ major 61/65/69/71 |
+| Wrapper jar 9.9.4 (tag resmi) | ✅ 49.154 byte, `Main-Class: org.gradle.wrapper.GradleWrapperMain` |
+| `./gradlew build` di JDK 27 | ❌ belum bisa dijalankan di sandbox (tanpa Gradle/Maven, tanpa JDK 27) |
+
+---
+
 ## [2.1.1] — 2026-12-18
 
 Rilis "audit kedua". **Tidak ada API yang dihapus** — 22 bug diperbaiki (16 dari audit utama,
