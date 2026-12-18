@@ -12,7 +12,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `arena/**` = branch kerja agen, supaya CI tetap berjalan sebelum PR dibuat
+    branches: [main, 'arena/**']
     tags-ignore: ['**']
   pull_request:
     branches: [main]
