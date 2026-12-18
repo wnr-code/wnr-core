@@ -1,0 +1,96 @@
+# =====================================================================
+# CI — wnr-core
+#
+# Tujuan: menutup celah verifikasi yang tidak bisa dilakukan di sandbox
+# (JDK 27 + Maven Central + Gradle tidak tersedia di sana). Runner GitHub
+# menjalankan `./gradlew build` dengan dependensi ASLI, termasuk test
+# MockWebServer (`WnrClientTest`) yang belum pernah dieksekusi sebelumnya.
+#
+# Matriks JDK: 17 (default bytecode) · 21 · 25 · 27 (lingkungan target user)
+# =====================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & test (JDK ${{ matrix.jdk }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        jdk: ['17', '21', '25', '27']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK ${{ matrix.jdk }} (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+          cache: gradle
+
+      - name: Info toolchain
+        run: |
+          java -version
+          ./gradlew --version --no-daemon
+
+      - name: Build + seluruh unit test
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Ringkasan hasil test
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = fail = skip = 0
+          for f in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              r = ET.parse(f).getroot()
+              total += int(r.get('tests', 0)); fail += int(r.get('failures', 0)) + int(r.get('errors', 0)); skip += int(r.get('skipped', 0))
+          print(f'TEST TOTAL: {total} lulus={total-fail-skip} gagal={fail} dilewati={skip}')
+          PY
+
+      - name: Unggah laporan test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan-test-jdk${{ matrix.jdk }}
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  demo:
+    name: Demo sample-app (end-to-end, tanpa jaringan)
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Jalankan sample-app
+        run: ./gradlew :sample-app:run --no-daemon --console=plain
