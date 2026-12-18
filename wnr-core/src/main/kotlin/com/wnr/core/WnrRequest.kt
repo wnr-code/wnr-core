@@ -1,6 +1,6 @@
 /**
  * Nama File    : WnrRequest.kt
- * Versi        : v2.2.0-AuditFix
+ * Versi        : v2.3.1-FungsiFix
  * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
@@ -83,7 +83,14 @@ class WnrRequest private constructor(
     /** Susun URL: path parameter → query ter-encode. */
     internal fun buildUrl(): String {
         var path = endpoint
-        pathParams.forEach { (name, value) -> path = path.replace("{$name}", value) }
+        // Audit 2.3.1 (F-26): nilai path dulu ditempel mentah, sehingga `id = "a/b"`
+        // atau spasi merusak struktur URL. Sekarang di-encode per komponen.
+        pathParams.forEach { (name, value) -> path = path.replace("{$name}", encodeComponent(value)) }
+
+        val placeholderTersisa = Regex("\\{[A-Za-z0-9_]+}").find(path)?.value
+        require(placeholderTersisa == null) {
+            "Path parameter $placeholderTersisa tidak diisi (endpoint '$endpoint')."
+        }
 
         val base = when {
             path.startsWith("http://") || path.startsWith("https://") -> path
@@ -95,7 +102,7 @@ class WnrRequest private constructor(
 
         // BUG 2.1.1: URLEncoder menghasilkan '+' untuk spasi (form encoding),
         // padahal di query string harus '%20' (RFC 3986).
-        fun enc(raw: String): String = URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
+        fun enc(raw: String): String = encodeComponent(raw)
 
         val encoded = queries.entries.joinToString("&") { (key, value) ->
             "${enc(key)}=${enc(value)}"
@@ -103,4 +110,7 @@ class WnrRequest private constructor(
         val separator = if (base.contains('?')) "&" else "?"
         return base + separator + encoded
     }
+
+    private fun encodeComponent(raw: String): String =
+        URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
 }

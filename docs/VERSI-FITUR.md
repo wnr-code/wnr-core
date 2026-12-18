@@ -4,7 +4,7 @@ Dokumen ini menjawab dua pertanyaan sekaligus:
 1. **Setiap versi menambahkan/memperbaiki apa?**
 2. **Bagaimana cara memakai fitur itu?** (contoh kode yang bisa langsung dicoba)
 
-Versi terbaru: **2.1.1** · Koordinat: `com.github.wnr-code:wnr-core:2.1.1`
+Versi terbaru: **2.3.0** · Koordinat: `com.github.wnr-code:wnr-core:2.3.0`
 Panduan lengkap: [`PANDUAN.md`](PANDUAN.md) · Audit: [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md) · Status: [`../FEATURES.md`](../FEATURES.md)
 
 Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
@@ -20,6 +20,9 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 2.0.0 | Fitur profesional (mock, metrik, paginasi, OpenAPI) | 14 | 50 |
 | 2.1.0 | SDK modular + wrapper + Retry-After + streaming | 7 | 66 |
 | 2.1.1 | Audit bugfix (payload type suspend, breaker, encoding, konkurensi) | 0 (22 perbaikan) | 94 |
+| 2.2.0 | Kompatibilitas toolchain: JDK 17–27, Gradle 9.9.4, Kotlin 2.5.0 | 0 (toolchain) | kompilasi ulang ✅ |
+| 2.3.0 | Upgrade dependensi (OkHttp 5, Gson 2.15, coroutines 1.11) + 7 perbaikan audit | 5 API aditif | 118 |
+| 2.3.1 | Audit fungsional: 23 perilaku salah diperbaiki (F-01…F-27) | 2 API aditif | 143 |
 
 ---
 
@@ -319,38 +322,138 @@ repeat(10) { api.cari("tidak-ada") }   // 404 berulang tidak membuka circuit bre
 
 ---
 
+## 2.2.0 — Kompatibel JDK 17 s/d 27
+
+Bukan fitur baru: rilis ini memperbaiki **toolchain** agar proyek bisa di-build di JDK modern
+(termasuk JDK 27). Rincian teknis: [`KOMPATIBILITAS-JDK.md`](KOMPATIBILITAS-JDK.md).
+
+| Perubahan | Sebelum | Sesudah | Cara memakai |
+|---|---|---|---|
+| Gradle Wrapper | 8.11.1 (maks. JDK 23) | **9.9.4** (JDK 27 butuh ≥ 9.8.0) | `./gradlew build` di JDK 17–27 |
+| Kotlin | 2.1.0 | **2.5.0** (min. Gradle 8.14) | otomatis dari `libs.versions.toml` |
+| Sumber versi target | 4 tempat terpisah + `-PwnrTargetJvm` | satu properti | `wnr.jvmTarget` di `gradle.properties` |
+| Toolchain | dipaku 17 di setiap modul | mengikuti JDK aktif (opsional dipaku) | `-Pwnr.toolchainJvm=17` |
+| `sample-app` | hardcode 17 | mengikuti properti | — |
+
+```bash
+# JDK 27 (atau 17/21/23/24/25/26) — cukup wrapper di repo
+./gradlew :wnr-core:test
+
+# ganti target bytecode tanpa menyentuh build file
+./gradlew build -Pwnr.jvmTarget=21
+```
+
+```kotlin
+println(WnrCoreConfig.VERSION)   // "2.2.0"
+```
+
+## 2.3.0 — Upgrade dependensi & perbaikan audit
+
+Rilis ini menaikkan dependensi ke versi stabil terbaru **dan** menutup tujuh defect hasil
+audit. API tetap kompatibel (hanya penambahan). Bukti: [`AUDIT-2.3.0.md`](AUDIT-2.3.0.md).
+
+### Dependensi
+
+| Komponen | Lama | Baru | Cara memakai |
+|---|---|---|---|
+| OkHttp + mockwebserver | 4.12.0 | **5.5.1** | otomatis; `Response.body` kini non-null |
+| Gson | 2.10.1 | **2.15.0** | otomatis (parsing lebih ketat) |
+| kotlinx-coroutines | 1.7.3 | **1.11.0** | otomatis |
+| kotlinx-serialization-json | 1.6.3 | **1.13.0** | otomatis (opsional dipakai) |
+| JUnit 4 | 4.13.2 | 4.13.2 | test saja |
+
+### Perbaikan + API baru
+
+| # | Perbaikan | API baru | Contoh |
+|---|---|---|---|
+| D-01 | Upload berbeda tidak lagi diblokir sebagai duplikat | `RequestFingerprint.fromOrNull()` | `interceptor` memakai ini; hasil `null` → dedupe dilewati |
+| D-02 | History duplikat dibersihkan saat dibaca | `size(now)`, `getAll(now)` | `RequestHistoryTracker.size()` selalu akurat |
+| D-03 | JSON non-standar ditolak | `JsonSyntax.isValid()` | `JsonParser.isValidJson("""{a:1}""")` → `false` |
+| D-04 | List/map generik divalidasi benar | — | error menunjuk `items[0]` |
+| D-05 | Token di query/body disamarkan | `Logger.redactUrl()`, `Logger.redactJson()` | `Logger.redactUrl(url)` |
+| D-06 | Timeout download mengikuti config terbaru | `DownloadHelper.invalidateClient()` | ubah `WnrCoreConfig.downloadTimeoutSeconds` lalu unduh |
+| D-07 | Upload tidak lagi `flush()` per 8 KB | — | progres tetap dilaporkan |
+
+```kotlin
+// 1) Validasi JSON ketat
+require(JsonParser.isValidJson(body)) { "JSON tidak standar" }
+
+// 2) Ubah timeout download lalu paksa client baru
+WnrCoreConfig.downloadTimeoutSeconds = 120
+DownloadHelper.invalidateClient()
+
+// 3) Samarkan data sensitif di log aplikasi
+println(Logger.redactUrl("https://api.example.com/x?token=abc&page=2"))
+// https://api.example.com/x?token=███&page=2
+```
+
+```kotlin
+println(WnrCoreConfig.VERSION)   // "2.3.0"
+```
+
+## 2.3.1 — Audit fungsional ("apakah benar-benar bekerja?")
+
+Rilis ini **tidak menambah fitur besar**; tujuannya membuktikan setiap fitur bekerja, lalu
+memperbaiki 23 perilaku yang ternyata salah. Detail sebelum/sesudah + bukti:
+[`AUDIT-FUNGSIONAL.md`](AUDIT-FUNGSIONAL.md). API publik tidak dihapus/diubah signature-nya.
+
+### Cara memakai perbaikannya (tidak ada kode baru yang wajib ditulis)
+
+| Area | Yang kini benar | Contoh pemakaian |
+|---|---|---|
+| Metrik | `enableMetrics` cukup satu saklar | `WnrCoreConfig.enableMetrics = true; println(WnrMetrics.snapshot())` |
+| Respons kosong | `WnrResponse<Unit>` sukses; model menerima `Error(-2)` | `val r = client.getUnit("/ping")` |
+| Pembatalan | `cancel()` benar-benar membatalkan | `val job = scope.launch { client.get("/x") }; job.cancel()` |
+| Coalescing | tidak berbagi respons antar token | `client.getCoalesced("/profil")` — aman multi-user |
+| Mock | rule `/user` ≠ `/superuser` | `MockEngine.mock("/user", …)` |
+| Validasi anotasi | `@Path` wajib terisi | `api.cari(null)` → `IllegalArgumentException` jelas |
+| WnrRequest | path di-encode | `WnrRequest.get("/u/{id}", base).addPathParam("id", "a/b")` → `a%2Fb` |
+| Multipart | `MultipartBody.Part` jadi part asli | `@Multipart @POST fun up(@Part("file") p: MultipartBody.Part)` |
+| Generator | angka besar, array campuran, plural | `ModelGeneratorTools.generate(...)` tanpa nama kelas aneh |
+| OpenAPI | `responseType` + `items`/`nullable` | `OpenApiGenerator.build(...)` dokumen lebih akurat |
+
+### API aditif (opsional dipakai)
+
+| API | Kegunaan |
+|---|---|
+| `FingerprintDatabase.size(now: Long)` | memeriksa cache pada waktu tertentu (dipakai di test) |
+| `WnrInvocationHandler.requestFor(fungsi, args)` | **internal** — membangun `Request` tanpa mengirim (seam test) |
+
+```kotlin
+println(WnrCoreConfig.VERSION)   // "2.3.1"
+```
+
 ## Matriks fitur per versi
 
-| Fitur | 1.0 | 1.1 | 2.0 | 2.1.0 | 2.1.1 |
-|---|---|---|---|---|---|
-| HTTP client + timeout + logging | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Interface beranotasi (suspend/Flow) | ✅ | ✅ | ✅ | ✅ | ✅ (payload type **fixed**) |
-| `WnrResponse` + helper | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Parsing & validasi JSON | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Generator model dari JSON | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Retry + backoff | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Circuit breaker | ✅ | ✅ | ✅ | ✅ | ✅ (hanya error transien) |
-| Upload/download progress | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Multipart `@Part` | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `JsonQuery` | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `Pager` | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Coalescing request | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Rate limit (token bucket) | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `MockEngine` | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `WnrMetrics` | ❌ | ❌ | ✅ | ✅ | ✅ |
-| `Downloader` (resume + SHA-256) | ❌ | ❌ | ✅ | ✅ | ✅ |
-| OpenAPI + Markdown | ❌ | ❌ | ✅ | ✅ | ✅ |
-| JSON Schema draft-07 | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Modul `wnr-annotations` / `wnr-tools` | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Gradle Wrapper | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Retry-After | ❌ | ❌ | ❌ | ✅ | ✅ |
-| `WnrConverter` (SPI) | ❌ | ❌ | ❌ | ✅ | ✅ |
-| `@Streaming` | ❌ | ❌ | ❌ | 🟡 | 🟡 |
-| Kotlin Multiplatform | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Maven Central | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Fitur | 1.0 | 1.1 | 2.0 | 2.1.0 | 2.1.1 | 2.2.0 | 2.3.0 | 2.3.1 |
+|---|---|---|---|---|---|---|---|---|
+| HTTP client + timeout + logging | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Interface beranotasi (suspend/Flow) | ✅ | ✅ | ✅ | ✅ | ✅ (payload type **fixed**) | ✅ | ✅ | ✅ |
+| `WnrResponse` + helper | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Parsing & validasi JSON | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Generator model dari JSON | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Retry + backoff | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Circuit breaker | ✅ | ✅ | ✅ | ✅ | ✅ (hanya error transien) | ✅ | ✅ | ✅ |
+| Upload/download progress | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Multipart `@Part` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `JsonQuery` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `Pager` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Coalescing request | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Rate limit (token bucket) | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `MockEngine` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `WnrMetrics` | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `Downloader` (resume + SHA-256) | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| OpenAPI + Markdown | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| JSON Schema draft-07 | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Modul `wnr-annotations` / `wnr-tools` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Gradle Wrapper | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Retry-After | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `WnrConverter` (SPI) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `@Streaming` | ❌ | ❌ | ❌ | 🟡 | 🟡 | ✅ | ✅ | ✅ |
+| Kotlin Multiplatform | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Maven Central | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 
 ---
-
 ## Aturan versi (SemVer)
 
 | Perubahan | Naikkan |

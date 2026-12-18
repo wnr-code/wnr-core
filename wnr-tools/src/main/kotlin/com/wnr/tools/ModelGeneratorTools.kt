@@ -104,13 +104,25 @@ object ModelGeneratorTools {
 
         fun className(raw: String): String = pascalCase(raw).ifBlank { "Model" }
 
+        /**
+         * Bentuk tunggal sederhana untuk nama class dari key array.
+         *
+         * Audit 2.3.1 (F-21): dulu hanya membuang huruf `s` terakhir, sehingga
+         * `addresses` → `Addresse`, `categories` → `Categorie`, `boxes` → `Boxe`.
+         */
         fun singular(name: String): String {
-            if (name.length > 2 && name.endsWith("s", ignoreCase = true) &&
-                !name.endsWith("ss", ignoreCase = true)
-            ) {
-                return name.dropLast(1)
+            val lower = name.lowercase()
+            return when {
+                // categories → category
+                lower.endsWith("ies") && name.length > 3 -> name.dropLast(3) + "y"
+                // addresses / dishes / batches / boxes / quizzes → -es
+                lower.endsWith("sses") || lower.endsWith("shes") ||
+                    lower.endsWith("ches") || lower.endsWith("xes") ||
+                    lower.endsWith("zes") -> name.dropLast(2)
+                // users → user, tapi status/analysis (berakhiran "us"/"ss") dibiarkan
+                lower.endsWith("s") && !lower.endsWith("ss") && !lower.endsWith("us") -> name.dropLast(1)
+                else -> name
             }
-            return name
         }
 
         /** Nama unik untuk class baru (hindari tabrakan). */
@@ -184,15 +196,27 @@ object ModelGeneratorTools {
                 if (elements.isEmpty()) return "List<Any?>"
 
                 val hasNull = elements.size != array.size()
-                val first = elements.first()
-                val elementName = if (first.isJsonObject) {
-                    val nested = uniqueName(singular(className(hint)))
-                    buildClass(nested, first.asJsonObject, depth + 1)
-                    nested
-                } else if (first.isJsonArray) {
-                    resolveType(first, hint, depth + 1)
-                } else {
-                    primitiveType(first)
+
+                // Audit 2.3.1 (F-20): dulu hanya elemen PERTAMA yang menentukan tipe,
+                // sehingga `[1, "teks"]` menjadi `List<Int>` (salah & tidak bisa diparse).
+                // Elemen dengan tipe berbeda → `Any?` agar model tetap valid.
+                val perElement = elements.map { element ->
+                    when {
+                        element.isJsonObject -> {
+                            val nested = uniqueName(singular(className(hint)))
+                            buildClass(nested, element.asJsonObject, depth + 1)
+                            nested
+                        }
+                        element.isJsonArray -> resolveType(element, hint, depth + 1)
+                        else -> primitiveType(element)
+                    }
+                }
+                val distinct = perElement.distinct()
+                val elementName = when {
+                    distinct.size == 1 -> distinct.first()
+                    // Semua primitif tapi tipe berbeda → Any? (aman, tetap bisa diparse)
+                    distinct.all { it in PRIMITIVE_TYPES } -> "Any?"
+                    else -> distinct.first()
                 }
 
                 val nullableElement = hasNull && !elementName.endsWith("?")
@@ -212,7 +236,10 @@ object ModelGeneratorTools {
                     val raw = p.asString
                     when {
                         raw.contains('.') || raw.contains('e', true) -> "Double"
-                        raw.toLongOrNull()?.let { it > Int.MAX_VALUE || it < Int.MIN_VALUE } == true -> "Long"
+                        // Audit 2.3.1 (F-16): angka di luar jangkauan Long dulu jatuh ke
+                        // `Int` (salah). Sekarang dianggap Double.
+                        raw.toLongOrNull() == null -> "Double"
+                        raw.toLongOrNull()!! > Int.MAX_VALUE || raw.toLongOrNull()!! < Int.MIN_VALUE -> "Long"
                         else -> "Int"
                     }
                 }
@@ -250,6 +277,9 @@ object ModelGeneratorTools {
                 .ifBlank { "Model" }
         }
     }
+
+    /** Tipe primitif yang dihasilkan generator (dipakai untuk deteksi array campuran). */
+    private val PRIMITIVE_TYPES = setOf("String", "Int", "Long", "Double", "Boolean", "Any?")
 
     /** Kumpulan kata kunci Kotlin yang tidak boleh dipakai sebagai nama properti. */
     private val KOTLIN_KEYWORDS = setOf(

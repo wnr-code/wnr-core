@@ -114,7 +114,9 @@ object CircuitBreaker {
     /** Jumlah kegagalan berturut-turut saat ini. */
     fun failureCount(): Int = failureCount.get()
 
+    /** Audit 2.3.1 (F-07): `silentMode` kini benar-benar mematikan output breaker. */
     private fun log(message: String) {
+        if (WnrCoreConfig.silentMode) return
         if (WnrCoreConfig.circuitBreakerDebugLog) {
             println("🧠 [CircuitBreaker] $message")
         }

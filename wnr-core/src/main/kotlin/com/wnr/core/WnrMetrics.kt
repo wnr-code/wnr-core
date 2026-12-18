@@ -31,7 +31,14 @@ import java.util.concurrent.atomic.AtomicLong
 
 object WnrMetrics {
 
-    /** Aktifkan/matikan pencatatan. Default mati (tanpa overhead). */
+    /**
+     * Aktifkan/matikan pencatatan. Default mati (tanpa overhead).
+     *
+     * Audit 2.3.1 (F-23): dulu ada DUA saklar — `WnrMetrics.enabled` dan
+     * `WnrCoreConfig.enableMetrics`. Menyalakan yang satu (yang didokumentasikan
+     * sebagai saklar utama) tidak berpengaruh karena `record()` hanya melihat
+     * flag ini. Sekarang keduanya bekerja: metrik aktif bila salah satu menyala.
+     */
     @Volatile
     var enabled: Boolean = false
 
@@ -59,7 +66,7 @@ object WnrMetrics {
         attempts: Int = 1,
         coalescedRequest: Boolean = false
     ) {
-        if (!enabled) return
+        if (!enabled && !WnrCoreConfig.enableMetrics) return
 
         total.incrementAndGet()
         totalDurationMs.addAndGet(durationMs)

@@ -166,6 +166,9 @@ object Downloader {
                 listener?.onSuccess(target)
                 DownloadResult.Success(target, downloaded, resumed, checksum)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Audit 2.3.1 (F-08): pembatalan tidak boleh dianggap kegagalan jaringan.
+            throw e
         } catch (e: IOException) {
             if (options.deletePartialOnFailure) runCatching { partFile.delete() }
             listener?.onError(e.message ?: "Gagal mengunduh file.")

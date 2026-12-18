@@ -272,3 +272,28 @@ Audit di atas adalah kondisi **1.1.0**. Setelah itu dikerjakan rilis **2.0.0**:
 Catatan jujur yang tetap berlaku: `WnrClientTest` (MockWebServer) belum pernah **dijalankan**
 (ditulis & ikut dikompilasi), belum ada Gradle Wrapper, belum ada coverage report, dan
 library belum mendukung Kotlin Multiplatform.
+
+---
+
+## 🆕 Pembaruan audit — 2.3.0 (18 Desember 2026)
+
+Audit lanjutan setelah upgrade dependensi. Tujuh defect yang sebelumnya masih terbuka
+kini **diperbaiki di kode**, masing-masing dengan test regresi:
+
+| # | Defect (dampak nyata) | Perbaikan |
+|---|---|---|
+| D-01 | Upload berbeda diblokir sebagai duplikat (fingerprint body streaming disamakan) | `RequestFingerprint.fromOrNull` → dedupe dilewati bila body tak terbaca |
+| D-02 | Entri history duplikat menumpuk bila aplikasi hanya membaca | `prune()` juga di `exists()`/`size()`/`getAll()` |
+| D-03 | `isValidJson` lenient: `{nama:"Ani"}`, `01`, `{"a":1} xyz` dianggap valid | validator ketat RFC 8259 `JsonSyntax` |
+| D-04 | Validator list/map: error palsu `List<*>`, elemen salah tipe lolos | validasi per-elemen + pesan `items[0]` |
+| D-05 | `?token=…` / `"password":"…"` tercetak di log | `Logger.redactUrl` / `Logger.redactJson` |
+| D-06 | Timeout `DownloadHelper` beku setelah pemakaian pertama | cache client berbasis config + `invalidateClient()` |
+| D-07 | Upload `flush()` tiap 8 KB | flush sekali di akhir |
+
+Bukti lengkap (matriks dependensi, tabel test, dan batasan verifikasi):
+**[`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md)**.
+
+Status eksekusi: **118 test lulus, 0 gagal** (14 kelas, termasuk 15 test regresi baru),
+dijalankan dengan kotlinc 2.5.0 / JDK 25. `./gradlew build` dengan dependensi asli serta
+JDK 27 **belum** dapat dijalankan di lingkungan audit (tanpa akses Maven Central) dan
+perlu dikonfirmasi di mesin Anda.

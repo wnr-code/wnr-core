@@ -51,17 +51,14 @@ object JsonParser {
         "{}"
     }
 
-    /** Validasi JSON secara ketat (string kosong = tidak valid). */
-    fun isValidJson(json: String): Boolean {
-        val trimmed = json.trim()
-        if (trimmed.isEmpty()) return false
-        return try {
-            com.google.gson.JsonParser.parseString(trimmed)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
+    /**
+     * Validasi JSON secara ketat (string kosong = tidak valid).
+     *
+     * Audit 2.3.0 (D-03): dulu memakai `Gson.JsonParser.parseString` yang lenient,
+     * sehingga `{nama:"Ani"}`, `{'a':1}`, `01`, dan `{"a":1} xyz` dianggap valid.
+     * Sekarang memakai [JsonSyntax] (RFC 8259, tanpa Gson).
+     */
+    fun isValidJson(json: String): Boolean = JsonSyntax.isValid(json.trim())
 
     /** Apakah JSON bisa dipetakan ke model T. */
     inline fun <reified T> isValidModel(json: String): Boolean =

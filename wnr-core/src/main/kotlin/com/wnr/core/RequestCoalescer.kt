@@ -22,10 +22,12 @@ package com.wnr.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class RequestCoalescer {
 
@@ -78,7 +80,16 @@ class RequestCoalescer {
             throw t
         } finally {
             // Hapus hanya bila slot masih milik kita (jangan hapus milik request lain).
-            mutex.withLock { if (inFlight[key] === deferred) inFlight.remove(key) }
+            //
+            // Audit 2.3.1 (F-01): `Mutex.lock()` bersifat cancellable. Bila coroutine
+            // pemilik dibatalkan, pembersihan di `finally` dulu ikut melempar
+            // CancellationException sehingga entri TIDAK PERNAH terhapus. Akibatnya
+            // semua pemanggil berikutnya dengan key sama langsung menumpang deferred
+            // yang sudah gagal — permanen, sampai proses mati.
+            // `NonCancellable` memastikan pembersihan selalu berjalan.
+            withContext(NonCancellable) {
+                mutex.withLock { if (inFlight[key] === deferred) inFlight.remove(key) }
+            }
         }
     }
 

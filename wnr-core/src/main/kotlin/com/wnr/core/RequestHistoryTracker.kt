@@ -31,12 +31,19 @@ object RequestHistoryTracker {
         if (WnrCoreConfig.debugMode) Logger.log("📌 Fingerprint ditambahkan: $fingerprint")
     }
 
-    /** Apakah fingerprint sudah dikirim dalam jendela waktu `windowMs`. */
+    /**
+     * Apakah fingerprint sudah dikirim dalam jendela waktu `windowMs`.
+     *
+     * Audit 2.3.0 (D-02): dulu `prune()` hanya dipanggil di `add()`, jadi entri
+     * kedaluwarsa tetap menumpuk (dan `size()` melaporkan angka palsu) selama
+     * aplikasi hanya membaca. Sekarang pembersihan juga dilakukan di sini.
+     */
     fun exists(
         fingerprint: String,
         windowMs: Long = WnrCoreConfig.duplicateWindowMs,
         now: Long = System.currentTimeMillis()
     ): Boolean = synchronized(lock) {
+        prune(now)
         val last = history[fingerprint] ?: return false
         val isDuplicate = now - last <= windowMs
         if (WnrCoreConfig.debugMode && isDuplicate) Logger.log("⚠️ Duplikat terdeteksi: $fingerprint")
@@ -54,11 +61,17 @@ object RequestHistoryTracker {
         if (WnrCoreConfig.debugMode) Logger.log("🧹 Semua fingerprint dibersihkan dari memori.")
     }
 
-    /** Jumlah fingerprint yang masih tersimpan. */
-    fun size(): Int = synchronized(lock) { history.size }
+    /** Jumlah fingerprint yang masih tersimpan (entri kedaluwarsa sudah dibersihkan). */
+    fun size(now: Long = System.currentTimeMillis()): Int = synchronized(lock) {
+        prune(now)
+        history.size
+    }
 
-    /** Snapshot fingerprint saat ini. */
-    fun getAll(): Set<String> = synchronized(lock) { history.keys.toSet() }
+    /** Snapshot fingerprint saat ini (entri kedaluwarsa sudah dibersihkan). */
+    fun getAll(now: Long = System.currentTimeMillis()): Set<String> = synchronized(lock) {
+        prune(now)
+        history.keys.toSet()
+    }
 
     fun printDebugLog() {
         if (!WnrCoreConfig.debugMode) return

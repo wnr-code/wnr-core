@@ -31,16 +31,28 @@
  inline fun <reified T> WnrResponse<String>.parse(): WnrResponse<T> {
      return when (this) {
          is WnrResponse.Success -> {
-             try {
-                 val type = object : TypeToken<T>() {}.type
-                 val parsed: T = WnrCoreConfig.converter.fromJson(this.data, type)
-                 WnrResponse.Success(parsed)
-             } catch (e: Exception) {
+             // Audit 2.3.1 (F-24): body kosong (204/DELETE) dulu diparse dan selalu
+             // gagal. `parse<Unit>()` sekarang sukses; tipe lain dilaporkan jelas,
+             // tidak diam-diam menjadi Success(null).
+             if (T::class == Unit::class) {
+                 WnrResponse.Success(Unit as T)
+             } else if (this.data.isBlank() && T::class != String::class) {
                  WnrResponse.Error(
                      code = -2,
-                     message = "Gagal parsing JSON menjadi ${T::class.java.simpleName}",
-                     throwable = e
+                     message = "Body response kosong, tidak bisa diparse menjadi ${T::class.simpleName}"
                  )
+             } else {
+                 try {
+                     val type = object : TypeToken<T>() {}.type
+                     val parsed: T = WnrCoreConfig.converter.fromJson(this.data, type)
+                     WnrResponse.Success(parsed)
+                 } catch (e: Exception) {
+                     WnrResponse.Error(
+                         code = -2,
+                         message = "Gagal parsing JSON menjadi ${T::class.java.simpleName}",
+                         throwable = e
+                     )
+                 }
              }
          }
  
@@ -56,7 +68,9 @@
      return when (this) {
          is WnrResponse.Success -> {
              try {
-                 JsonParser.fromJson<T>(this.data)
+                 // Audit 2.3.1 (F-24): dulu memakai Gson langsung sehingga konverter
+                 // kustom (Moshi/Jackson) diabaikan — berbeda perilaku dari `parse()`.
+                 WnrCoreConfig.converter.fromJson<T>(this.data, object : TypeToken<T>() {}.type)
              } catch (_: Exception) {
                  default
              }

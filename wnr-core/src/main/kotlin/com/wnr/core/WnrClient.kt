@@ -18,6 +18,7 @@
 
 package com.wnr.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -95,7 +96,7 @@ class WnrClient internal constructor(
         val url = urlFor(endpoint, query)
         if (!coalesce) return get(endpoint, query)
 
-        return coalescer.execute("GET $url") {
+        return coalescer.execute(coalescingKey(url)) {
             val builder = Request.Builder().url(url).get()
             injectDefaultHeaders(builder)
             executeWithPolicy(builder.build())
@@ -171,6 +172,8 @@ class WnrClient internal constructor(
             }
             recordMetric(response.code)
             WnrResponse.Success(StreamedResponse(response, response.code))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
             recordMetric(-1)
             WnrResponse.Error(-1, e.message ?: "Koneksi gagal", e)
@@ -275,6 +278,29 @@ class WnrClient internal constructor(
     /** Statistik penggabungan request (berapa pemanggil menumpang request lain). */
     fun coalescedJoins(): Long = coalescer.joinedRequests()
 
+    /**
+     * Kunci penggabungan request.
+     *
+     * Audit 2.3.1 (F-27): dulu kuncinya hanya `"GET $url"`, sehingga dua pemanggil
+     * yang berjalan bersamaan dengan **kredensial berbeda** (token diganti saat
+     * login/logout, atau header default berisi identitas pengguna) bisa berbagi satu
+     * respons — berpotensi menampilkan data pengguna lain. Kredensial kini menjadi
+     * bagian kunci (di-hash, tidak pernah disimpan mentah).
+     */
+    internal fun coalescingKey(url: String): String {
+        val auth = TokenAuthInterceptor.getToken().orEmpty()
+        val headers = WnrCoreConfig.defaultHeaders.entries
+            .sortedBy { it.key.lowercase() }
+            .joinToString("&") { "${it.key.lowercase()}=${it.value}" }
+        if (auth.isEmpty() && headers.isEmpty()) return "GET $url"
+        val material = "auth:$auth|headers:$headers"
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(material.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+            .take(16)
+        return "GET $url|ctx:$hash"
+    }
+
     // ============================ INTERNAL HELPER ============================
 
     private suspend fun send(method: String, endpoint: String, jsonBody: String): WnrResponse<String> {
@@ -284,24 +310,35 @@ class WnrClient internal constructor(
         return executeWithPolicy(builder.build())
     }
 
+    /**
+     * Hasil satu percobaan HTTP: response + kode status asli.
+     *
+     * Audit 2.3.1 (F-06): dulu metrik mencatat `200` untuk **semua** respons sukses,
+     * sehingga 201/204 dan statistik per-status tidak pernah benar. Kode asli kini
+     * dibawa terpisah agar `WnrResponse.Success` tetap kompatibel.
+     */
+    private data class Attempt(val response: WnrResponse<String>, val status: Int)
+
     /** Satu eksekusi HTTP tanpa retry (mock & log diterapkan di sini). */
-    private suspend fun executeRaw(request: Request): WnrResponse<String> = withContext(Dispatchers.IO) {
+    private suspend fun executeRaw(request: Request): Attempt = withContext(Dispatchers.IO) {
         if (WnrCoreConfig.enableMocking) {
             val mocked = MockEngine.respond(request)
             if (mocked != null) {
                 val (status, body) = mocked
-                return@withContext if (status in 200..299) {
-                    WnrResponse.Success(body)
-                } else {
-                    WnrResponse.Error(status, body)
-                }
+                return@withContext Attempt(
+                    if (status in 200..299) WnrResponse.Success(body) else WnrResponse.Error(status, body),
+                    status
+                )
             }
             // 2.1.1: perilaku saat tidak ada rule bisa diatur lewat config.
             if (!WnrCoreConfig.mockFallbackToNetwork) {
-                return@withContext WnrResponse.Error(
-                    404,
-                    "Mock tidak ditemukan untuk ${request.method} ${request.url.encodedPath()} " +
-                        "(mockFallbackToNetwork = false)"
+                return@withContext Attempt(
+                    WnrResponse.Error(
+                        404,
+                        "Mock tidak ditemukan untuk ${request.method} ${request.url.encodedPath()} " +
+                            "(mockFallbackToNetwork = false)"
+                    ),
+                    404
                 )
             }
         }
@@ -314,7 +351,7 @@ class WnrClient internal constructor(
                     Logger.logRequest(request)
                     Logger.logResponse(response, bodyString, start)
                 }
-                if (response.isSuccessful) {
+                val typed = if (response.isSuccessful) {
                     WnrResponse.Success(bodyString)
                 } else {
                     WnrResponse.Error(
@@ -323,11 +360,15 @@ class WnrClient internal constructor(
                         retryAfterMs = RetryManager.parseRetryAfter(response.headers.get("Retry-After"))
                     )
                 }
+                Attempt(typed, response.code)
             }
+        } catch (e: CancellationException) {
+            // Audit 2.3.1 (F-08): pembatalan coroutine jangan diubah menjadi error biasa.
+            throw e
         } catch (e: IOException) {
-            WnrResponse.Error(-1, e.message ?: "Koneksi gagal", e)
+            Attempt(WnrResponse.Error(-1, e.message ?: "Koneksi gagal", e), -1)
         } catch (e: Exception) {
-            WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan tidak diketahui", e)
+            Attempt(WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan tidak diketahui", e), -1)
         }
     }
 
@@ -339,6 +380,7 @@ class WnrClient internal constructor(
         val manager = retryManagerOverride ?: retryManager
         val startedAt = System.currentTimeMillis()
         var attempts = 0
+        var lastStatus = 0
 
         val result = CircuitBreaker.run {
             manager.executeWithRetry {
@@ -347,13 +389,13 @@ class WnrClient internal constructor(
                 } else {
                     request.newBuilder().tag(RetryMarker::class.java, RetryMarker()).build()
                 }
-                executeRaw(attemptRequest)
+                executeRaw(attemptRequest).also { lastStatus = it.status }.response
             }
         }
 
         if (WnrCoreConfig.enableMetrics) {
             val code = when (result) {
-                is WnrResponse.Success -> 200
+                is WnrResponse.Success -> lastStatus.takeIf { it in 200..299 } ?: 200
                 is WnrResponse.Error -> result.code
                 WnrResponse.Loading -> 0
             }

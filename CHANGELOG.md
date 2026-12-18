@@ -6,6 +6,189 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.3.1] — 2026-12-18
+
+Rilis **audit fungsional**: setiap fitur diuji apakah benar-benar bekerja, bukan hanya
+kompilasi. **23 defect diperbaiki**, **143 test lulus / 0 gagal** (baseline 118 tidak
+regresi). Semua perubahan **backward-compatible** — tidak ada API publik yang dihapus
+atau diubah signaturnya; yang berubah hanya perilaku pada kasus yang sebelumnya salah.
+
+Rincian lengkap + bukti + batasan: **[docs/AUDIT-FUNGSIONAL.md](docs/AUDIT-FUNGSIONAL.md)**.
+
+### Diperbaiki (audit fungsional 2.3.1)
+
+- **F-01** `RequestCoalescer` membocorkan slot saat pemilik request dibatalkan → pemanggil
+  berikutnya untuk URL sama langsung menerima error. Pembersihan kini `NonCancellable`.
+- **F-02** `MockEngine` mencocokkan path dengan `endsWith` mentah: rule `/user` ikut cocok
+  dengan `/superuser`. Kini pencocokan memperhatikan batas segmen.
+- **F-03** `JsonQuery` mengembalikan **elemen induk** untuk path rusak (`items[0`).
+  Sekarang `null` (tidak ditemukan).
+- **F-04** `FingerprintDatabase` tumbuh tanpa batas dan melaporkan entri kedaluwarsa
+  sebagai ada. Kini `MAX_ENTRIES = 2000`, pemangkasan di `exists/save/size`, dan file
+  dipadatkan (`compactFileLocked`).
+- **F-05** `AntiDuplicateInterceptor` tidak mencatat respons 5xx — aksi yang sudah diproses
+  server bisa terkirim dua kali. Kini dicatat bila `code !in 400..499`.
+- **F-06** Metrik mencatat **200 untuk semua** status. `executeRaw` kini memakai
+  `Attempt(response, status)` sehingga 201/204/3xx tercatat apa adanya.
+- **F-07** `circuitBreakerDebugLog` default `false` dan `log()` menghormati `silentMode`.
+- **F-08** `CancellationException` ditelan menjadi `Error(-1)` (di `WnrClient`,
+  `WnrCallAdapter`, `Downloader`) sehingga `cancel()` tidak berefek. Kini selalu dilempar ulang.
+- **F-09** `WnrResponse<Unit>` pada body kosong = Error; body kosong + model = `Success(null)`.
+  Kini `Unit`/`Void` → `Success(Unit)`, dan body kosong + model → `Error(-2)`.
+- **F-13** `JsonValidator` salah menilai tipe koleksi: `List<Int>`/array primitif dilaporkan
+  invalid; `List<Objek>` yang menerima objek tunggal malah valid.
+- **F-15** `@Path`/`@Url` bernilai `null` tidak pernah divalidasi (argumen null dilewati
+  lebih awal) sehingga `{id}` ikut terkirim. Kini `requireNotNull` + cek placeholder.
+- **F-16** Angka di luar rentang `Long` dipetakan `Int`/`int32` di generator & schema.
+  Kini `Double` / `number/double`.
+- **F-17** `OpenApiGenerator` selalu menulis `responseType` kosong. Kini `payloadTypeOf()`
+  membuka `WnrResponse<T>` / `Flow<…>`.
+- **F-18** Nama tipe bocor ke dokumentasi (`kotlin.collections.List`) dan schema array tanpa
+  `items`. Kini `typeName()` rekursif + `schemaForTypeName()` (`items`, `nullable`).
+- **F-19** `Retry-After` raksasa membuat `now + delay` overflow → retry instan. Kini
+  di-clamp ke `Long.MAX_VALUE`.
+- **F-20** Array campuran (`[1,"a"]`) menjadi `List<Long>`. Kini tipe per elemen; campuran
+  primitif → `List<Any?>`.
+- **F-21** Pluralisasi nama kelas menghasilkan `Categoris`/`Addresss`. Kini aturan
+  `ies→y`, `…ses→-es`, dan `…us`/`…ss` dipertahankan.
+- **F-22** Parameter `MultipartBody.Part` diserialisasi menjadi JSON. Kini menjadi bagian
+  multipart asli (`explicitParts` → `addPart`).
+- **F-23** `WnrCoreConfig.enableMetrics = true` tidak mengaktifkan metrik karena ada saklar
+  kedua (`WnrMetrics.enabled`). Kini salah satu menyala = aktif.
+- **F-24** `parse<Unit>()` gagal pada body kosong; `safeParseOr` mengabaikan converter
+  kustom. Kini `Unit` → `Success(Unit)`, body kosong + model → `Error(-2)` dengan pesan
+  jelas, dan `safeParseOr` memakai `WnrCoreConfig.converter`.
+- **F-25** `WnrResponse.zip` menghilangkan `retryAfterMs`. Kini dipertahankan.
+- **F-26** `WnrRequest` menempel nilai path mentah (spasi/`/` merusak URL) dan tidak
+  melaporkan placeholder kosong. Kini di-encode per komponen + `IllegalArgumentException`.
+- **F-27** `getCoalesced` memakai kunci `"GET $url"` saja → dua kredensial berbeda bisa
+  berbagi satu respons. Kunci kini memuat hash token + header default.
+
+### Ditambahkan (aditif, untuk kebutuhan audit)
+
+- `WnrMetrics` menghormati `WnrCoreConfig.enableMetrics` (lihat F-23).
+- `FingerprintDatabase.size(now: Long = System.currentTimeMillis())` — parameter opsional
+  agar perilaku pemangkasan dapat diuji.
+- `AuditFuncTest` (19 test) + `AuditFuncToolsTest` (6 test) sebagai jaring pengaman tetap.
+- `WnrInvocationHandler.requestFor(function, args)` — **internal**, seam untuk test bentuk
+  request (bukan API publik).
+
+---
+
+## [2.3.0] — 2026-12-18
+
+Rilis **upgrade dependensi + audit perbaikan**. Semua perubahan **backward-compatible**:
+tidak ada API publik yang dihapus atau diubah signaturnya; yang ditambah hanya
+fungsi/kapabilitas baru (lihat bagian *Ditambahkan*).
+
+### Diubah (dependensi & plugin)
+
+| Komponen | Sebelum | Sesudah | Catatan |
+|---|---|---|---|
+| OkHttp (+ mockwebserver) | 4.12.0 | **5.5.1** | `Response.body` kini **non-null**; MockWebServer koordinat baru (`mockwebserver3`) tersedia, artefak lama tetap dipakai agar test kompatibel |
+| Gson | 2.10.1 | **2.15.0** | parsing lebih ketat (BOM, digit non-ASCII, surrogate), `Map` default `LinkedHashMap` |
+| kotlinx-coroutines | 1.7.3 | **1.11.0** | stabil terbaru; 1.12.0 masih RC dan **breaking** (`NonCancellable` → `nonCancellable`, `await` → `consume`) sehingga sengaja tidak dipakai |
+| kotlinx-serialization-json | 1.6.3 | **1.13.0** | 1.13.0 mengembalikan perilaku exception 1.11.x (1.12.0 sempat breaking) |
+| Kotlin plugin | 2.5.0 | 2.5.0 | sudah terbaru |
+| JUnit 4 | 4.13.2 | 4.13.2 | rilis final; tidak ada jalur upgrade di JUnit 4 |
+
+### Diperbaiki (audit 2.3.0)
+
+Rincian lengkap + bukti: **[docs/AUDIT-2.3.0.md](docs/AUDIT-2.3.0.md)**.
+
+- **D-01** `AntiDuplicateInterceptor` bisa **memblokir upload berbeda**. Body
+  streaming/one-shot tidak dapat dibaca tanpa merusak request, dan semua body seperti
+  itu dulu memakai penanda fingerprint yang sama. Sekarang fingerprint body yang tidak
+  terbaca menghasilkan `null` (`RequestFingerprint.fromOrNull`) dan pengecekan duplikat
+  **dilewati**, bukan salah blokir. `RequestFingerprint.from` tetap ada (dengan penanda
+  unik berbasis `contentLength`) untuk kompatibilitas.
+- **D-02** `RequestHistoryTracker` hanya membersihkan entri kedaluwarsa di `add()`,
+  sehingga `size()`/`getAll()`/`exists()` bisa melaporkan data basi bila aplikasi hanya
+  membaca. Pembersihan kini juga terjadi di `exists()`, `size()`, dan `getAll()`.
+- **D-03** `JsonParser.isValidJson` memakai parser Gson yang **lenient**: `{nama:"Ani"}`,
+  `{'a':1}`, `01`, dan `{"a":1} xyz` dianggap valid. Diganti validator ketat RFC 8259
+  baru (`JsonSyntax`, tanpa dependensi) yang juga membatasi kedalaman 512.
+- **D-04** `JsonValidator` memberi **false positive/false negative** pada list bertipe
+  generik (`List<*>`, `List<Any>`, `Map<String, …>`) dan tidak memeriksa elemen list
+  primitif; elemen list yang bukan object juga dilewati diam-diam. Ketiga jalur diperbaiki
+  + pesan error menunjuk indeks (`items[0]`).
+- **D-05** Log hanya meredaksi **header**; `?access_token=…` dan `"password":"…"` pada
+  body tercetak apa adanya. Ditambahkan `Logger.redactUrl` dan `Logger.redactJson`
+  (mengikuti switch `redactSensitiveHeaders` yang sudah ada).
+- **D-06** `DownloadHelper` memakai `by lazy` untuk OkHttpClient sehingga perubahan
+  `connectTimeoutSeconds`/`downloadTimeoutSeconds` **diabaikan selamanya** setelah
+  pemakaian pertama. Sekarang client dibangun ulang saat config berubah, plus
+  `DownloadHelper.invalidateClient()`.
+- **D-07** `ProgressRequestBody` memanggil `sink.flush()` setiap 8 KB (syscall per 8 KB,
+  upload lambat). Flush kini sekali di akhir penulisan. Logika persentase
+  (`lastPercent`) tidak diubah.
+
+### Ditambahkan
+
+- `JsonSyntax` — validator sintaks JSON ketat, tanpa dependensi eksternal.
+- `RequestFingerprint.fromOrNull(request, includeHeaders, hmacKey)` — fingerprint `null`
+  bila body tidak dapat dibaca dengan aman.
+- `DownloadHelper.invalidateClient()` — buang cache OkHttpClient.
+- `Logger.redactUrl(url)` dan `Logger.redactJson(json)` — dapat dipakai ulang di log aplikasi.
+- `RequestHistoryTracker.size(now)` / `getAll(now)` — parameter waktu opsional (default tetap).
+- Test regresi baru `Audit3Test` (15 test) untuk seluruh temuan di atas, termasuk test
+  `RateLimitInterceptor` yang sebelumnya tidak ada.
+
+### Catatan migrasi OkHttp 4 → 5
+
+- `Response.body` **non-null**. Pemakaian `response.body?.…` di kode ini tetap
+  dipertahankan (aman di kedua versi; hanya memicu peringatan "unnecessary safe call"
+  di OkHttp 5) sehingga library masih bisa dipakai dengan OkHttp 4 oleh konsumen.
+- `ResponseBody.create(...)`/`MediaType.parse(...)` tetap tersedia di OkHttp 5.
+- Untuk `MockWebServer` baru, gunakan koordinat `com.squareup.okhttp3:mockwebserver3`
+  (paket `mockwebserver3`); koordinat lama masih dipublikasikan untuk kompatibilitas.
+
+## [2.2.0] — 2026-12-18
+
+Rilis **kompatibilitas toolchain**: proyek kini bisa di-build di **JDK 17 s/d 27**
+(termasuk JDK 27 yang Anda pakai). Tidak ada perubahan API library.
+
+### Diubah (toolchain)
+
+- **Gradle Wrapper 8.11.1 → 9.9.4.** Gradle 8.11.1 hanya bisa berjalan sampai JDK 23;
+  JDK 27 baru didukung sejak Gradle 9.8.0. Tanpa kenaikan ini, `./gradlew` gagal start
+  di JDK 24+ sebelum satu baris kode dikompilasi. Jar wrapper diambil dari tag resmi
+  `gradle/gradle v9.9.4` (manifest + `Main-Class` diverifikasi).
+- **Kotlin 2.1.0 → 2.5.0.** KGP 2.5.0 mensyaratkan Gradle ≥ 8.14 (`GradleCompatibilityCheck.kt`)
+  dan Kotlin 2.5.0 adalah versi yang diuji bersama Gradle 9.x.
+- **`networkTimeout` wrapper 10s → 60s.**
+
+### Diubah (konfigurasi JDK)
+
+- **Satu sumber kebenaran:** `gradle.properties` → `wnr.jvmTarget` (default 17). Keempat modul
+  menerjemahkannya ke Kotlin `jvmTarget`, Java `sourceCompatibility/targetCompatibility`,
+  dan `javac --release`.
+- **Toolchain tidak lagi dipaku 17** di setiap modul. Sebelumnya, mesin yang hanya punya JDK 27
+  gagal dengan `No matching toolchains found`. Sekarang build memakai JDK yang menjalankan
+  Gradle dan tetap menghasilkan bytecode `wnr.jvmTarget`.
+- **Toolchain opsional** lewat `-Pwnr.toolchainJvm=…`, divalidasi harus sama dengan
+  `wnr.jvmTarget` (kalau tidak → pesan error jelas, bukan "Inconsistent JVM-target").
+- **`sample-app` tidak lagi hardcode 17** — mengikuti properti yang sama dengan modul lain.
+- Nama lama `-PwnrTargetJvm` tetap didukung (dialias ke `wnr.jvmTarget`).
+- Repositori dipindah sepenuhnya ke `settings.gradle.kts` (blok `allprojects { repositories }`
+  dihapus; Gradle 9 mengabaikannya bila `PREFER_SETTINGS`).
+
+### Dokumentasi
+
+- `docs/KOMPATIBILITAS-JDK.md` (baru): dari mana versi JDK berasal, tabel JDK→Gradle
+  (sumber resmi), kenapa 9.9.4 + Kotlin 2.5.0, cara mengubah target, troubleshooting.
+
+### Verifikasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Kompilasi source + test dengan **Kotlin 2.5.0 / JDK 25**, `-jvm-target 17` | ✅ 0 error (annotations 76, core 112, tools 24, sample 7, test 96 + 8) |
+| Target bytecode 17/21/25/27 via kotlinc 2.5.0 | ✅ major 61/65/69/71 |
+| Wrapper jar 9.9.4 (tag resmi) | ✅ 49.154 byte, `Main-Class: org.gradle.wrapper.GradleWrapperMain` |
+| `./gradlew build` di JDK 27 | ❌ belum bisa dijalankan di sandbox (tanpa Gradle/Maven, tanpa JDK 27) |
+
+---
+
 ## [2.1.1] — 2026-12-18
 
 Rilis "audit kedua". **Tidak ada API yang dihapus** — 22 bug diperbaiki (16 dari audit utama,

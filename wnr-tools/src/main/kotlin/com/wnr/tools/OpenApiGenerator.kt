@@ -40,6 +40,8 @@ import com.wnr.annotations.PUT
 import com.wnr.annotations.Path
 import com.wnr.annotations.Query
 import com.wnr.annotations.QueryMap
+import com.wnr.core.WnrResponse
+import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
@@ -175,9 +177,7 @@ object OpenApiGenerator {
             addProperty("description", "Berhasil")
             add("content", JsonObject().apply {
                 add("application/json", JsonObject().apply {
-                    add("schema", JsonObject().apply {
-                        addProperty("type", schemaTypeName(endpoint.responseType))
-                    })
+                    add("schema", schemaForTypeName(endpoint.responseType))
                 })
             })
         })
@@ -185,6 +185,18 @@ object OpenApiGenerator {
         responses.add("500", JsonObject().apply { addProperty("description", "Kesalahan server") })
         op.add("responses", responses)
         return op
+    }
+
+    /** Schema minimal untuk nama tipe hasil [typeName]; array selalu punya `items`. */
+    private fun schemaForTypeName(type: String?): JsonObject {
+        val schema = JsonObject()
+        schema.addProperty("type", schemaTypeName(type))
+        if (type != null && type.startsWith("List<")) {
+            val inner = type.removePrefix("List<").removeSuffix(">")
+            schema.add("items", schemaForTypeName(inner))
+        }
+        if (type != null && type.endsWith("?")) schema.addProperty("nullable", true)
+        return schema
     }
 
     private fun schemaTypeName(type: String?): String = when {
@@ -249,11 +261,12 @@ object OpenApiGenerator {
                 }
             }
 
-        // Response: T pada WnrResponse<T> atau Flow<WnrResponse<T>>
-        val returnType = function.returnType.arguments.firstOrNull()?.type?.let { outer ->
-            if (outer.toString().startsWith("Flow<")) outer.arguments.firstOrNull()?.type else outer
-        }
-        val responseType = returnType?.arguments?.firstOrNull()?.type?.let { typeName(it) }
+        // Response: T pada WnrResponse<T> atau Flow<WnrResponse<T>>.
+        //
+        // Audit 2.3.1 (F-17): dulu tipe diambil dari `arguments` milik T (bukan dari
+        // WnrResponse<T>) sehingga payload biasa (`WnrResponse<User>`) selalu `null`
+        // dan dokumentasi hanya menulis "object"/"—".
+        val responseType = payloadTypeOf(function.returnType)?.let { typeName(it) }
 
         return Endpoint(
             service = service.simpleName,
@@ -265,17 +278,31 @@ object OpenApiGenerator {
         )
     }
 
+    /** T pada `WnrResponse<T>` / `Flow<WnrResponse<T>>`; `null` bila bukan keduanya. */
+    internal fun payloadTypeOf(returnType: KType): KType? {
+        val clazz = returnType.classifier as? kotlin.reflect.KClass<*> ?: return null
+        return when {
+            clazz == WnrResponse::class -> returnType.arguments.firstOrNull()?.type
+            Flow::class.java.isAssignableFrom(clazz.java) ->
+                returnType.arguments.firstOrNull()?.type?.let { payloadTypeOf(it) }
+            else -> null
+        }
+    }
+
+    /**
+     * Nama tipe yang enak dibaca (mis. `List<User>`, `Map<String, Int>`).
+     *
+     * Audit 2.3.1 (F-18): dulu memakai `toString()` + replace string, sehingga
+     * `kotlin.collections.Set<kotlin.String>` dan `kotlin.collections.Map<...>` bocor
+     * apa adanya ke dokumentasi OpenAPI/Markdown.
+     */
     private fun typeName(type: KType): String {
-        val raw = type.toString()
-        return raw
-            .replace("kotlin.collections.List<", "List<")
-            .replace("kotlin.String", "String")
-            .replace("kotlin.Int", "Int")
-            .replace("kotlin.Long", "Long")
-            .replace("kotlin.Double", "Double")
-            .replace("kotlin.Float", "Float")
-            .replace("kotlin.Boolean", "Boolean")
-            .replace("kotlin.Any", "Any")
+        val clazz = type.classifier as? kotlin.reflect.KClass<*>
+            ?: return type.toString()
+        val base = clazz.simpleName ?: clazz.toString()
+        val args = type.arguments.mapNotNull { it.type }
+        val rendered = if (args.isEmpty()) base else "$base<${args.joinToString(", ") { typeName(it) }}>"
+        return if (type.isMarkedNullable) "$rendered?" else rendered
     }
 
     /** Skema objek untuk tipe payload (disediakan untuk kebutuhan lanjutan). */
