@@ -63,6 +63,21 @@ Rincian lengkap + bukti + batasan: **[docs/AUDIT-FUNGSIONAL.md](docs/AUDIT-FUNGS
   melaporkan placeholder kosong. Kini di-encode per komponen + `IllegalArgumentException`.
 - **F-27** `getCoalesced` memakai kunci `"GET $url"` saja → dua kredensial berbeda bisa
   berbagi satu respons. Kunci kini memuat hash token + header default.
+- **F-28** `MockEngine.interceptor()` membangun `Response` tanpa `protocol` → OkHttp asli
+  melempar `IllegalStateException`. Kini memakai `Protocol.HTTP_1_1`.
+- **F-29** Metode `@Test` berbentuk `fun x() = runBlocking { … }` mengembalikan non-`Unit`
+  → JUnit 4 gagal dengan `initializationError`. Semua test kini `: Unit`.
+- **F-30** `HttpUrl.encodedPath()` sudah dihapus di OkHttp 5 (deprecation level ERROR) →
+  build gagal. Diganti properti `.encodedPath` (signature JVM sama).
+
+### CI (GitHub Actions)
+
+- `.github/workflows/ci.yml` — `./gradlew build` + seluruh test pada **JDK 17/21/25/27**
+  dengan dependensi **asli**, ringkasan jumlah test, unggah laporan, dan job demo
+  `sample-app` end-to-end. `max-parallel: 1` untuk menghindari HTTP 429 Maven Central.
+- `.github/workflows/release.yml` — dipicu tag `v*`: build ulang dari tag lalu lampirkan
+  jar tiap modul ke GitHub Release.
+- Hasil run nyata: **151 test, 151 lulus, 0 gagal (17 kelas)** di keempat JDK.
 
 ### Ditambahkan (aditif, untuk kebutuhan audit)
 
