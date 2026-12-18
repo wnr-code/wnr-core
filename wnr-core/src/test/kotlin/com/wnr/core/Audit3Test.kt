@@ -14,6 +14,8 @@ import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.Interceptor
 import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
@@ -225,31 +227,41 @@ class Audit3Test {
 
     // ==================== Audit 2.1.x: RateLimitInterceptor ====================
 
-    private fun chainKe(url: String): Interceptor.Chain = object : Interceptor.Chain {
-        private val request = Request.Builder().url(url).get().build()
-        override fun request(): Request = request
-        override fun proceed(request: Request): Response = Response.Builder()
-            .request(request)
-            .code(200)
-            .message("OK")
-            .body("{}".toResponseBody("application/json".toMediaTypeOrNull()))
+    /**
+     * Jalankan [interceptor] pada rantai OkHttp sungguhan tanpa jaringan.
+     * Audit 2.3.1: `Interceptor.Chain` OkHttp 5 punya banyak anggota abstrak,
+     * jadi chain tiruan manual tidak lagi layak — pakai OkHttpClient asli.
+     */
+    private fun lewatInterceptor(interceptor: Interceptor, url: String): Response =
+        OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("{}".toResponseBody("application/json".toMediaTypeOrNull()))
+                        .build()
+                }
+            )
             .build()
-        override fun call(): Call = throw UnsupportedOperationException()
-        override fun connection(): Connection? = null
-    }
+            .newCall(Request.Builder().url(url).get().build())
+            .execute()
 
     @Test
     fun rateLimit_meloloskanSesuauKapasitasLaluMenolak() {
         var waktu = 0L
         val bucket = TokenBucket(capacity = 2, refillPerSecond = 1.0) { waktu }
         val interceptor = RateLimitInterceptor(bucket, maxWaitMs = 0L)
-        val chain = chainKe("https://api.example.com/x")
+        val url = "https://api.example.com/x"
 
-        repeat(2) { assertEquals(200, interceptor.intercept(chain).code) }
+        repeat(2) { assertEquals(200, lewatInterceptor(interceptor, url).code) }
 
         var ditolak = false
         try {
-            interceptor.intercept(chain)
+            lewatInterceptor(interceptor, url)
         } catch (e: IOException) {
             ditolak = true
             assertTrue(e.message!!.contains("Rate limit"), "pesan harus jelas: ${e.message}")
@@ -259,6 +271,6 @@ class Audit3Test {
 
         // Setelah waktu berjalan, token terisi lagi.
         waktu = 1_500L
-        assertEquals(200, interceptor.intercept(chain).code)
+        assertEquals(200, lewatInterceptor(interceptor, url).code)
     }
 }

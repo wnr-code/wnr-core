@@ -140,6 +140,10 @@ object MockEngine {
         val (status, body) = respond(request) ?: (404 to """{"message":"mock tidak ditemukan"}""")
         Response.Builder()
             .request(request)
+            // Audit 2.3.1 (F-28): OkHttp mewajibkan `protocol` di Response.Builder;
+            // tanpa ini interceptor mock melempar IllegalStateException saat dipakai
+            // dengan jar OkHttp asli (stub sandbox tidak memeriksanya).
+            .protocol(okhttp3.Protocol.HTTP_1_1)
             .code(status)
             .message(if (status in 200..299) "OK (mock)" else "ERROR (mock)")
             .body(body.toResponseBody("application/json".toMediaTypeOrNull()))

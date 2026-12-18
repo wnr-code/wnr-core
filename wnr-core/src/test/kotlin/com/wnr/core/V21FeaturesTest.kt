@@ -11,6 +11,7 @@ package com.wnr.core
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -145,6 +146,7 @@ class V21FeaturesTest {
         val request = Request.Builder().url("https://example.com/file.ndjson").get().build()
         val response = Response.Builder()
             .request(request)
+            .protocol(Protocol.HTTP_1_1)
             .code(200)
             .message("OK")
             .header("ETag", "\"abc\"")

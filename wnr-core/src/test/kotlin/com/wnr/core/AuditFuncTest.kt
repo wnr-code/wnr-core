@@ -15,9 +15,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import okhttp3.Call
-import okhttp3.Connection
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -163,17 +163,30 @@ class AuditFuncTest {
 
     // ============ F-05: Anti-duplikat mencatat respons 5xx ============
 
-    private fun chainDenganKode(request: Request, kode: Int): Interceptor.Chain = object : Interceptor.Chain {
-        override fun request(): Request = request
-        override fun proceed(request: Request): Response = Response.Builder()
-            .request(request)
-            .code(kode)
-            .message("kode $kode")
-            .body("{}".toResponseBody())
+    /**
+     * Jalankan [interceptor] lewat rantai OkHttp **sungguhan** (tanpa jaringan).
+     *
+     * Catatan audit 2.3.1: test dulu memalsukan `Interceptor.Chain` secara manual.
+     * Itu hanya bisa dikompilasi terhadap stub — `Interceptor.Chain` di OkHttp 5
+     * punya ~40 anggota abstrak. Dengan client nyata, OkHttp yang menyediakan chain.
+     */
+    private fun lewatInterceptor(interceptor: Interceptor, request: Request, kode: Int): Response =
+        OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(kode)
+                        .message("kode $kode")
+                        .body("{}".toResponseBody())
+                        .build()
+                }
+            )
             .build()
-        override fun call(): Call = throw UnsupportedOperationException()
-        override fun connection(): Connection? = null
-    }
+            .newCall(request)
+            .execute()
 
     @Test
     fun antiDuplicate_mencatat5xxTapiTidakMencatat4xx() {
@@ -183,14 +196,14 @@ class AuditFuncTest {
         ).build()
         val fingerprint = RequestFingerprint.fromOrNull(request)!!
 
-        interceptor.intercept(chainDenganKode(request, 500))
+        lewatInterceptor(interceptor, request, 500)
         assertTrue(
             RequestHistoryTracker.exists(fingerprint),
             "respons 5xx harus dicatat (server mungkin sudah memproses request)"
         )
 
         RequestHistoryTracker.clear()
-        interceptor.intercept(chainDenganKode(request, 400))
+        lewatInterceptor(interceptor, request, 400)
         assertFalse(
             RequestHistoryTracker.exists(fingerprint),
             "respons 4xx tidak boleh dicatat (request ditolak tanpa efek samping)"
