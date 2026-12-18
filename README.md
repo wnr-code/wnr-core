@@ -23,6 +23,7 @@
 | [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
 | [`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md) | **audit terbaru (2.3.1)**: 26 defect fungsional (F-01…F-30), sebelum/sesudah, bukti CI & batasan |
 | [`docs/CI.md`](docs/CI.md) | **CI GitHub Actions**: matriks JDK 17–27, hasil build nyata, cara pakai |
+| [`docs/LIVE-API.md`](docs/LIVE-API.md) | **integration test ke API sungguhan** (`v1.quran.cgs.my.id`): 8 test + demo, hasil nyata |
 | [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) | audit dependensi + 7 defect (D-01…D-07), bukti & batasan |
 | [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
 | [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
@@ -169,10 +170,19 @@ JDK **17 / 21 / 25 / 27** semuanya hijau, dan XML JUnit melaporkan
 **151 test, 151 lulus, 0 gagal (17 kelas)**, plus demo `sample-app` end-to-end.
 Detail + cara pakai: [`docs/CI.md`](docs/CI.md).
 
+Selain build, ada **integration test ke API publik sungguhan**
+([`v1.quran.cgs.my.id`](https://v1.quran.cgs.my.id/api)): **8 test lulus** — GET + parsing
+model, `JsonQuery`, `@GET/@Path`, 404 sebagai `Error`, streaming, metrik, dan coalescing
+(`coalescedJoins=2` pada jaringan nyata). Detail: [`docs/LIVE-API.md`](docs/LIVE-API.md).
+
 ```bash
 # jalankan sendiri
-./gradlew clean build          # semua modul + seluruh test
+./gradlew clean build          # semua modul + seluruh test (tanpa internet)
 git push origin <branch>       # CI jalan otomatis (push ke main atau arena/**)
+
+# integration test live (dilewati bila env kosong)
+WNR_LIVE_API=https://v1.quran.cgs.my.id/api ./gradlew :wnr-core:test --tests "*LiveApiTest*"
+./gradlew :sample-app:liveDemo # demo yang mencetak hasil ke layar
 ```
 
 ## 🧪 Fitur 2.3.1 — audit fungsional (setiap fitur dibuktikan bekerja)
@@ -445,6 +455,7 @@ Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.1, 
 | **CI GitHub Actions** `./gradlew build`, jar asli, JDK **17/21/25/27** | ✅ **hijau semua** |
 | Unit test di CI (**17 kelas**, termasuk `WnrClientTest` + MockWebServer) | ✅ **151 lulus, 0 gagal** |
 | Demo `sample-app` di CI (end-to-end) | ✅ sukses |
+| **Integration test ke API sungguhan** (`v1.quran.cgs.my.id`) | ✅ **8 lulus, 0 gagal** (+ demo 5 bagian) |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |

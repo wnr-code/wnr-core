@@ -79,6 +79,18 @@ Rincian lengkap + bukti + batasan: **[docs/AUDIT-FUNGSIONAL.md](docs/AUDIT-FUNGS
   jar tiap modul ke GitHub Release.
 - Hasil run nyata: **151 test, 151 lulus, 0 gagal (17 kelas)** di keempat JDK.
 
+### Integration test ke API sungguhan
+
+- **`LiveApiTest`** (8 test) memanggil `https://v1.quran.cgs.my.id/api` — GET + parsing model,
+  `JsonQuery` tanpa model, proxy `@GET/@Path`, 404 sebagai `WnrResponse.Error`, `executeStreaming`,
+  `WnrMetrics`, dan `RequestCoalescer` (`coalescedJoins=2`). Otomatis **skip** bila env
+  `WNR_LIVE_API` kosong, sehingga `./gradlew build` tetap deterministik.
+- **`sample-app` task `liveDemo`** (`QuranLiveDemo.kt`) — demo 5 bagian dengan exit code 1 bila ada
+  yang gagal.
+- **`.github/workflows/live-api.yml`** — manual / push bersyarat / mingguan, probe `curl`,
+  jalankan test + demo, laporkan hasil ke commit comment.
+- Hasil run `fffa296`: **8 test, 8 lulus, 0 gagal**; demo sukses (114 surah dalam 445 ms).
+
 ### Ditambahkan (aditif, untuk kebutuhan audit)
 
 - `WnrMetrics` menghormati `WnrCoreConfig.enableMetrics` (lihat F-23).

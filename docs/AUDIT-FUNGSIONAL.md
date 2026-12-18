@@ -412,11 +412,14 @@ Ini bukan regresi — sudah ada sejak 2.3.0 dan **belum** disentuh di 2.3.1:
 | Tidak ada eksekusi JUnit 4 asli (hanya runner kecil) | ✅ **ditutup** — 151 test via Gradle+JUnit 4, 0 gagal |
 | MockWebServer tidak bisa dipakai | ✅ **ditutup** — 8 test `WnrClientTest` lulus di runner |
 | JDK 27 tidak tersedia | ✅ **ditutup** — job JDK 27 hijau |
+| Tidak ada request HTTP nyata | ✅ **ditutup** — 8 test + demo ke `v1.quran.cgs.my.id/api` ([`LIVE-API.md`](LIVE-API.md)) |
 
 Yang **masih** belum diverifikasi (jujur):
 
-1. **Request HTTP nyata ke server eksternal** — test memakai interceptor terminal dan
-   MockWebServer lokal; belum ada integrasi ke API sungguhan (butuh kredensial/jaringan).
+1. ~~**Request HTTP nyata ke server eksternal**~~ — ✅ **ditutup** oleh
+   [`live-api.yml`](../.github/workflows/live-api.yml): 8 integration test + demo memanggil
+   `https://v1.quran.cgs.my.id/api` sungguhan (hasil: 8 lulus, `coalescedJoins=2`). Rincian:
+   [`LIVE-API.md`](LIVE-API.md). Yang **belum**: alur autentikasi (token/OAuth/401).
 2. **Android device/emulator** — modul ini JVM murni; perilaku di ART + desugaring belum diuji.
 3. **Upload multipart byte-per-byte dengan `MultipartBody` asli** — sudah diuji bentuk
    request-nya (`MultipartBody`, jumlah part), belum diuji isi wire-format (boundary) lawan server.

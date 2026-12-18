@@ -14,6 +14,7 @@ Dokumen ini menjelaskan CI proyek: apa yang dijalankan, hasil nyatanya, dan cara
 |---|---|---|
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | push ke `main` / `arena/**`, PR ke `main`, manual | `./gradlew build` pada JDK **17, 21, 25, 27** + hitung hasil test + unggah laporan + job demo `sample-app` |
 | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | tag `v*` (mis. `v2.3.1`) | build ulang dari tag, lampirkan jar (`wnr-annotations`, `wnr-core`, `wnr-tools`) ke GitHub Release |
+| [`.github/workflows/live-api.yml`](../.github/workflows/live-api.yml) | manual, push bersyarat, mingguan | integration test ke API **sungguhan** + demo — lihat [`LIVE-API.md`](LIVE-API.md) |
 
 ### Kenapa `max-parallel: 1`
 
@@ -107,7 +108,8 @@ Release berisi jar tiap modul. JitPack mem-build tag yang sama, sehingga
 
 ## 6. Yang tetap belum diverifikasi CI
 
-1. Request ke API sungguhan (butuh kredensial/rahasia) — test memakai MockWebServer.
+1. ~~Request ke API sungguhan~~ — ✅ ditutup oleh `live-api.yml` (8 test + demo). Yang belum:
+   alur autentikasi (token/OAuth/401).
 2. Android device/emulator (ART + desugaring).
 3. Wire-format multipart lawan server nyata; jalur sukses `@Streaming` untuk file besar.
 

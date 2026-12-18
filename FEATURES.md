@@ -113,6 +113,7 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | Log ke file | 🟡 | `enableLogToFile` (config) |
 | Trace/OpenTelemetry ekspor | ❌ | — |
 | CI GitHub Actions (build + test JDK 17–27) | ✅ | `.github/workflows/ci.yml` |
+| Integration test ke API sungguhan | ✅ | `LiveApiTest` 8 test + `:sample-app:liveDemo` (`docs/LIVE-API.md`) |
 | Rilis otomatis dari tag | ✅ | `.github/workflows/release.yml` |
 | Coverage (JaCoCo) | ❌ | — |
 
@@ -147,6 +148,7 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 - Kelas terkompilasi: **355** (annotations 76 · core 119 · tools 24 · test 129 · sample 7)
 - Unit test lokal (sandbox, stub dependensi): **143 lulus, 0 gagal** (16 kelas)
 - Unit test di **CI** (jar asli + MockWebServer): **151 lulus, 0 gagal** (17 kelas)
+- Integration test ke **API publik nyata**: **8 lulus, 0 gagal** (+ demo 5 bagian)
 - Build CI: `./gradlew build` **hijau** di JDK 17, 21, 25, dan 27
 - Test integrasi MockWebServer: **8 lulus** di CI (sebelumnya belum pernah dijalankan)
 - Error kompilasi: **0** (baseline sebelum audit: 118)
