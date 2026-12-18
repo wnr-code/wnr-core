@@ -20,14 +20,20 @@
 
  package com.wnr.core
 
+ import com.google.gson.reflect.TypeToken
+
  /**
   * Mengubah WnrResponse<String> menjadi WnrResponse<T>
+  *
+  * Memakai [WnrCoreConfig.converter] sehingga konverter kustom (Moshi/Jackson)
+  * ikut dipakai — dulu fungsi ini selalu memakai Gson langsung (bug 2.1.1).
   */
  inline fun <reified T> WnrResponse<String>.parse(): WnrResponse<T> {
      return when (this) {
          is WnrResponse.Success -> {
              try {
-                 val parsed = JsonParser.fromJson<T>(this.data)
+                 val type = object : TypeToken<T>() {}.type
+                 val parsed: T = WnrCoreConfig.converter.fromJson(this.data, type)
                  WnrResponse.Success(parsed)
              } catch (e: Exception) {
                  WnrResponse.Error(
@@ -67,7 +73,7 @@
      return when (this) {
          is WnrResponse.Success -> {
              try {
-                 val parsed = JsonParser.toList<T>(this.data)
+                 val parsed: List<T> = WnrCoreConfig.converter.fromJson(this.data, object : TypeToken<List<T>>() {}.type)
                  WnrResponse.Success(parsed)
              } catch (e: Exception) {
                  WnrResponse.Error(

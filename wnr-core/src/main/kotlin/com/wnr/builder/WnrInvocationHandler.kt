@@ -114,6 +114,10 @@ class WnrInvocationHandler(
         val payloadType = responseType?.let { WnrCallAdapter.payloadTypeOf(it) }
         val rawClass = responseType?.let { WnrCallAdapter.rawClassOf(it) }
 
+        // BUG 2.1.1: fungsi yang mengembalikan `String` (bukan WnrResponse<String>)
+        // dulu tetap diberi WnrResponse → ClassCastException di pemanggil.
+        val returnsRawString = rawClass == String::class.java && payloadType == null
+
         val retryManager = spec.retryPolicy?.let { policy ->
             RetryManager(
                 maxRetry = policy.attempts,
@@ -136,7 +140,8 @@ class WnrInvocationHandler(
             continuation != null -> {
                 scope.launch {
                     val typed = executeTyped(request, payloadType, retryManager, mockBody, streaming)
-                    runCatching { continuation.resume(typed) }
+                    val value: Any? = if (returnsRawString) unwrapString(typed) else typed
+                    runCatching { continuation.resume(value) }
                 }
                 COROUTINE_SUSPENDED
             }
@@ -148,9 +153,20 @@ class WnrInvocationHandler(
 
             // ---- fun ...: WnrResponse<T> / String (blocking) ----
             else -> WnrCallAdapter.blockOn {
-                executeTyped(request, payloadType, retryManager, mockBody, streaming)
+                val typed = executeTyped(request, payloadType, retryManager, mockBody, streaming)
+                if (returnsRawString) unwrapString(typed) else typed
             }
         }
+    }
+
+    /** Ambil body mentah untuk fungsi yang bertipe `String`. */
+    private fun unwrapString(response: WnrResponse<Any?>): String = when (response) {
+        is WnrResponse.Success -> response.data as? String ?: response.data.toString()
+        is WnrResponse.Error -> throw IllegalStateException(
+            "Request gagal (${response.code}): ${response.message}",
+            response.throwable
+        )
+        WnrResponse.Loading -> throw IllegalStateException("Request masih berjalan (Loading).")
     }
 
     private suspend fun executeTyped(
@@ -224,8 +240,9 @@ class WnrInvocationHandler(
                 param.findAnnotation<Query>() != null ->
                     queries += (param.findAnnotation<Query>()!!.name.ifBlank { key }) to value.toString()
 
+                // BUG 2.1.1: nilai @Path tidak di-encode (spasi/slash merusak URL)
                 param.findAnnotation<Path>() != null ->
-                    pathParams += (param.findAnnotation<Path>()!!.name.ifBlank { key }) to value.toString()
+                    pathParams += (param.findAnnotation<Path>()!!.name.ifBlank { key }) to encode(value.toString())
 
                 param.findAnnotation<Header>() != null ->
                     headers += (param.findAnnotation<Header>()!!.name.ifBlank { key }) to value.toString()
@@ -253,6 +270,20 @@ class WnrInvocationHandler(
                         "Tambahkan @Query/@QueryMap/@Path/@Header/@HeaderMap/@Body/@Field/@Part/@Url."
                 )
             }
+        }
+
+        // BUG 2.1.1: @Field tanpa @FormUrlEncoded dulu diabaikan diam-diam.
+        if (fields.isNotEmpty() && !spec.formUrlEncoded) {
+            throw IllegalStateException(
+                "@Field/@FieldMap pada '${function.name}' memerlukan @FormUrlEncoded."
+            )
+        }
+
+        // BUG 2.1.1: @Body pada GET/HEAD dulu baru gagal di OkHttp dengan pesan teknis.
+        if (bodyJson != null && spec.method in METHODS_WITHOUT_BODY) {
+            throw IllegalStateException(
+                "@Body tidak didukung untuk ${spec.method} pada '${function.name}'."
+            )
         }
 
         pathParams.forEach { (name, value) -> endpoint = endpoint.replace("{$name}", value) }
@@ -312,7 +343,10 @@ class WnrInvocationHandler(
         require(value is Map<*, *>) {
             "$annotation pada parameter '$paramName' harus bertipe Map<String, *> (ditemukan: ${value::class.simpleName})."
         }
-        return (value as Map<*, *>).entries.associate { it.key.toString() to it.value }
+        // BUG 2.1.1: nilai null dulu menjadi string "null" di query/header/form.
+        return (value as Map<*, *>).entries
+            .filter { it.value != null }
+            .associate { it.key.toString() to it.value }
     }
 
     private fun buildUrl(endpoint: String, queries: List<Pair<String, String>>): String {
@@ -382,5 +416,6 @@ class WnrInvocationHandler(
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
         val METHODS_REQUIRING_BODY = setOf("POST", "PUT", "PATCH")
+        val METHODS_WITHOUT_BODY = setOf("GET", "HEAD", "DELETE")
     }
 }

@@ -30,7 +30,7 @@
  inline fun <T, R> WnrResponse<T>.map(transform: (T) -> R): WnrResponse<R> {
      return when (this) {
          is WnrResponse.Success -> WnrResponse.Success(transform(this.data))
-         is WnrResponse.Error -> WnrResponse.Error(this.code, this.message, this.throwable)
+         is WnrResponse.Error -> WnrResponse.Error(this.code, this.message, this.throwable, this.retryAfterMs)
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
@@ -98,13 +98,6 @@
      }
  }
  
- /**
-  * Cek jika response berhasil
-  */
- fun <T> WnrResponse<T>.isSuccess(): Boolean = this is WnrResponse.Success
- 
- /**
-  * Cek jika response error
-  */
- fun <T> WnrResponse<T>.isError(): Boolean = this is WnrResponse.Error
+ // Catatan 2.1.1: `isSuccess()`/`isError()` di sini DIHAPUS karena sudah menjadi
+ // member function di WnrResponse (extension yang tertutup/shadowed membingungkan).
  

@@ -6,6 +6,64 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.1.1] — 2026-12-18
+
+Rilis "audit kedua". **Tidak ada API baru** — 16 bug diperbaiki, masing-masing dengan
+regression test. Bukti lengkap: [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
+
+### Diperbaiki (kritis & tinggi)
+
+- **Payload fungsi `suspend` selalu `null`** — JVM mengompilasi
+  `Continuation<? super WnrResponse<T>>`; `WnrCallAdapter` hanya membaca `upperBounds`.
+  Akibatnya `suspend fun getUser(): WnrResponse<User>` mengembalikan **String mentah** dan
+  melempar `ClassCastException`. `unwrap()` kini membaca lower-bound wildcard dan dipakai juga
+  oleh `rawClassOf`/`readableName`.
+- **Circuit breaker terbuka karena 4xx** — hanya kegagalan transien (`RetryManager.isTransientFailure`)
+  yang dihitung; 400/401/404 tidak lagi memblokir semua request.
+- **Fungsi bertipe `String`** — hasil dikembalikan sebagai body mentah, bukan `WnrResponse`.
+- **`@Path` tanpa encoding** — nilai di-encode (`%20`, `%2F`) sebelum menggantikan placeholder.
+- **`@QueryMap/@HeaderMap/@FieldMap` bernilai `null`** — entri dilewati, tidak dikirim `"null"`.
+- **`@Field` tanpa `@FormUrlEncoded` dan `@Body` pada GET/HEAD/DELETE** — sekarang gagal dengan
+  pesan yang menjelaskan kesalahan.
+- **`WnrRequest` menulis spasi sebagai `+`** — diganti `%20` (RFC 3986).
+- **CLI `WnrModelGenCli`** — opsi panjang `--input/--output/--root/--package` benar-benar bekerja,
+  `-i -` membaca stdin, import `@SerializedName` hanya ditulis bila dipakai.
+
+### Diperbaiki (sedang & rendah)
+
+- `Logger.isEnabled()` menghormati `debugMode` (sebelumnya log debug tidak pernah muncul).
+- `User-Agent` tidak lagi menimpa header yang sudah di-set pemanggil.
+- `parse()`/`parseList()` memakai `WnrCoreConfig.converter` + `TypeToken` (bukan Gson langsung).
+- Extension `map` meneruskan `retryAfterMs`; extension `isSuccess()/isError()` duplikat dihapus.
+- `executeStreaming` mencatat metrik (sukses & gagal).
+- `Downloader` sungguh menghitung SHA-256 saat `overwrite = false` dan mengembalikan `Failure`
+  bila tidak cocok (sebelumnya hanya menggemakan nilai yang diminta).
+- `WnrCoreConfig.mockFallbackToNetwork` (default `true`): mock tanpa rule bisa gagal cepat.
+- `RequestCoalescer.clear()` yang tidak aman dihapus; `TokenBucket` menolak `count > capacity`
+  (sebelumnya bisa menggantung selamanya).
+
+### Dokumentasi
+
+- `docs/VERSI-FITUR.md` (baru): fitur tiap versi 1.0.0 → 2.1.1 + cara pakainya.
+- `docs/AUDIT-2.1.1.md` (baru): metode, temuan B-01…B-28, bukti, risiko tersisa, checklist rilis.
+- `docs/PANDUAN.md`: contoh `ProgressListener` diperbaiki, flag CLI diperbaiki (`-i/-o/-r/-p`),
+  versi diseragamkan.
+- `README.md`, `FEATURES.md`, `CHANGELOG.md`: angka & versi 2.1.1.
+
+### Diubah (perilaku)
+
+- Query memakai `%20` (bukan `+`).
+- Error 4xx tidak menaikkan counter circuit breaker.
+- `parse()` mengikuti konverter global.
+
+### Test
+
+- **84 lulus, 0 gagal** (11 kelas; sebelumnya 66).
+- `BugfixTest` (15 test) + `CliTest` (3 test) baru.
+- Kompilasi 6 langkah: 0 error, 294 class.
+
+---
+
 ## [2.1.0] — 2026-12-18
 
 Rilis "SDK modular yang siap dipakai dari IDE".

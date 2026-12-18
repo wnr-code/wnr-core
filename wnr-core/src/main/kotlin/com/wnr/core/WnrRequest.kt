@@ -93,8 +93,12 @@ class WnrRequest private constructor(
 
         if (queries.isEmpty()) return base
 
+        // BUG 2.1.1: URLEncoder menghasilkan '+' untuk spasi (form encoding),
+        // padahal di query string harus '%20' (RFC 3986).
+        fun enc(raw: String): String = URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
+
         val encoded = queries.entries.joinToString("&") { (key, value) ->
-            "${URLEncoder.encode(key, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
+            "${enc(key)}=${enc(value)}"
         }
         val separator = if (base.contains('?')) "&" else "?"
         return base + separator + encoded

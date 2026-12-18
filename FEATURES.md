@@ -1,6 +1,6 @@
-# 📊 Status Fitur WNR Core 2.1.0
+# 📊 Status Fitur WNR Core 2.1.1
 
-🔧 Versi: `2.1.0` · Diperbarui: 18 Desember 2026
+🔧 Versi: `2.1.1` · Diperbarui: 18 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 ---
@@ -11,7 +11,7 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 |---|---|---|---|
 | GET/POST/PUT/PATCH/DELETE | ✅ | `WnrClient` | timeout & logging bawaan |
 | Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
-| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.0` |
+| Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.1`, tidak menimpa UA pemanggil |
 | HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
 | Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | clock bisa di-inject untuk test |
 | Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | 5 pemanggil → 1 request (teruji) |
@@ -19,6 +19,8 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | `close()` / shutdown | ✅ | `WnrClient.close()` | dispatcher + pool + cache |
 | Streaming body (`@Streaming`) | 🟡 | `executeStreaming`, `StreamedResponse` | kode + jalur error teruji; sukses belum diuji server nyata |
 | Konverter JSON yang bisa diganti | ✅ | `WnrConverter`, `GsonConverter` | diuji: konverter kustom benar-benar dipakai |
+| Payload model untuk `suspend` | ✅ | `WnrCallAdapter.payloadTypeOf` | **diperbaiki di 2.1.1** (dulu String mentah) |
+| Circuit breaker hanya untuk error transien | ✅ | `CircuitBreaker`, `RetryManager.isTransientFailure` | **diperbaiki di 2.1.1** (4xx tidak membuka breaker) |
 
 ## 2. API beranotasi
 
@@ -134,12 +136,12 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 
 ## Ringkasan angka
 
-- Kelas terkompilasi: **272** (annotations 76 · core 108 · tools 23 · test 58 · sample 7)
-- Unit test: **66 lulus, 0 gagal** (9 kelas)
+- Kelas terkompilasi: **294** (annotations 76 · core 108 · tools 24 · test 79 · sample 7)
+- Unit test: **84 lulus, 0 gagal** (11 kelas)
 - Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
 - Error kompilasi: **0** (baseline sebelum audit: 118)
 - Akses `internal` lintas modul: **0** · kelas duplikat: **0**
 
 Cara memverifikasi sendiri: lihat **Verifikasi** di [`README.md`](README.md),
-audit rilis ini di [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md), dan audit besar 1.1.0 di
-[`AUDIT_REPORT.md`](AUDIT_REPORT.md).
+audit rilis ini di [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md), riwayat fitur tiap versi di
+[`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md), dan audit besar 1.1.0 di [`AUDIT_REPORT.md`](AUDIT_REPORT.md).

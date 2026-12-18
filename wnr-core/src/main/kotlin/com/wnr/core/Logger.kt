@@ -1,6 +1,6 @@
 /**
  * Nama File    : Logger.kt
- * Versi        : v2.1.0-AuditFix
+ * Versi        : v2.1.1-AuditFix
  * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  *
  * Deskripsi    :
@@ -90,8 +90,9 @@ object Logger {
         }
     }
 
-    /** Apakah logging aktif? */
-    fun isEnabled(): Boolean = WnrCoreConfig.enableLogging && !WnrCoreConfig.silentMode
+    /** Apakah logging aktif? (debugMode juga mengaktifkan log — bug 2.1.1) */
+    fun isEnabled(): Boolean =
+        (WnrCoreConfig.enableLogging || WnrCoreConfig.debugMode) && !WnrCoreConfig.silentMode
 
     internal fun maskIfSensitive(name: String, value: String): String {
         if (!WnrCoreConfig.redactSensitiveHeaders) return value

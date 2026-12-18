@@ -20,7 +20,7 @@ import okhttp3.Interceptor
 object WnrCoreConfig {
 
     /** Versi library saat ini. */
-    const val VERSION: String = "2.1.0"
+    const val VERSION: String = "2.1.1"
 
     // ===================== LOGGING =====================
     /** Aktifkan log request/response. Default MATI agar token/body tidak bocor ke log produksi. */
@@ -113,6 +113,12 @@ object WnrCoreConfig {
     // ===================== MOCK / TESTING / JSON =====================
     /** Aktifkan mesin mock (MockEngine) — lihat MockEngine.kt */
     var enableMocking: Boolean = false
+
+    /**
+     * Bila mocking aktif tetapi tidak ada rule yang cocok:
+     * `true` (default) = teruskan ke jaringan, `false` = gagal cepat (aman untuk demo).
+     */
+    var mockFallbackToNetwork: Boolean = true
 
     // ===================== METRICS & COALESCING =====================
     /** Catat metrik request (lihat WnrMetrics). Default mati. */

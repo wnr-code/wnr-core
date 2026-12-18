@@ -1,4 +1,4 @@
-# 🧠 WNR Core 2.1.0 — SDK modular Kotlin
+# 🧠 WNR Core 2.1.1 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
@@ -10,7 +10,7 @@
 [![JVM](https://img.shields.io/badge/JVM-17%2B-blue?style=flat-square)](#-kompatibilitas)
 [![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-integrasi-ide)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-66%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
+[![Tests](https://img.shields.io/badge/tests-84%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
 
 **Repo:** <https://github.com/wnr-code/wnr-core>
 
@@ -18,7 +18,9 @@
 |---|---|
 | [`docs/PANDUAN.md`](docs/PANDUAN.md) | panduan lengkap 16 bab + cookbook (Bahasa Indonesia) |
 | [`docs/INTEGRASI-IDE.md`](docs/INTEGRASI-IDE.md) | Android Studio, IntelliJ IDEA, backend Kotlin, Maven |
-| [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit rilis ini: temuan, perbaikan, bukti, risiko |
+| [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
+| [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
+| [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
 | [`FEATURES.md`](FEATURES.md) | status ✅/🟡/❌ setiap fitur |
 | [`CHANGELOG.md`](CHANGELOG.md) | riwayat versi |
 | [`AUDIT_REPORT.md`](AUDIT_REPORT.md) | audit besar 1.1.0 (118 error kompilasi → 0) |
@@ -31,8 +33,9 @@
 2. [SDK modular (4 modul)](#-sdk-modular-4-modul)
 3. [Bisa dipakai untuk apa saja?](#-bisa-dipakai-untuk-apa-saja)
 4. [Mulai cepat](#-mulai-cepat)
-5. [Fitur 2.1.0 (baru)](#-fitur-210-baru)
-6. [Fitur 2.0.0](#-fitur-200)
+5. [Fitur 2.1.1 (perbaikan)](#-fitur-211-perbaikan-bug)
+6. [Fitur 2.1.0](#-fitur-210)
+7. [Fitur 2.0.0](#-fitur-200)
 7. [Kompatibilitas](#-kompatibilitas)
 8. [Migrasi](#-migrasi)
 9. [Verifikasi & audit](#-verifikasi--audit)
@@ -121,9 +124,9 @@ Buka dengan **Android Studio / IntelliJ IDEA** → *Open* → pilih folder root.
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.1.0")        // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.1.0") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.1.0")       // generator (build-time)
+    implementation("com.github.wnr-code:wnr-core:2.1.1")        // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:2.1.1") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:2.1.1")       // generator (build-time)
 }
 ```
 
@@ -154,7 +157,40 @@ when (val res = api.getUser(7)) {
 
 ---
 
-## ✨ Fitur 2.1.0 (baru)
+## 🐞 Fitur 2.1.1 (perbaikan bug)
+
+Tidak ada API baru — rilis ini menutup **16 bug** hasil audit kedua
+(detail & bukti: [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md)).
+
+| # | Bug yang diperbaiki | Sebelum | Sesudah |
+|---|---|---|---|
+| 1 | **Payload fungsi `suspend`** (wildcard `? super T`) | `WnrResponse<User>` berisi **String** → `ClassCastException` | model ter-parse benar |
+| 2 | Circuit breaker menghitung 4xx | 404/401 berulang memblokir semua request | hanya error transien (5xx/408/429) |
+| 3 | Fungsi bertipe `String` | `ClassCastException` | body dikembalikan sebagai `String` |
+| 4 | `@Path` tanpa encoding | spasi/slash merusak URL | `%20` / `%2F` |
+| 5 | Map bernilai `null` | terkirim `"null"` | entri dilewati |
+| 6 | `@Field` tanpa `@FormUrlEncoded` / `@Body` pada GET | diabaikan diam-diam / error teknis | pesan jelas |
+| 7 | `debugMode` tidak mengaktifkan log | log hilang | `enableLogging \|\| debugMode` |
+| 8 | `User-Agent` selalu ditimpa | UA khusus hilang | hanya bila kosong |
+| 9 | Query `WnrRequest` memakai `+` | `ani+budi` | `ani%20budi` |
+| 10 | `parse()` mengabaikan konverter | Moshi/kustom tidak dipakai | memakai `WnrCoreConfig.converter` |
+| 11 | CLI: `--input` dkk diabaikan, stdin tidak ada | perintah gagal senyap | alias opsi + `-i -` |
+| 12 | `map {}` membuang `retryAfterMs` | info retry hilang | diteruskan |
+| 13 | `Downloader` klaim checksum tanpa verifikasi | laporan palsu | hash dihitung & dibandingkan |
+| 14 | `executeStreaming` tidak masuk metrik | statistik bolong | tercatat |
+| 15 | Mock tanpa rule selalu ke jaringan | demo tidak deterministik | `mockFallbackToNetwork` |
+| 16 | `TokenBucket` bisa menggantung; `clear()` race | hang / race | `require(count <= capacity)`, `clear()` dihapus |
+
+```kotlin
+// Bukti paling terasa — sekarang benar-benar model:
+val res: WnrResponse<User> = api.getUser(7)     // 2.1.0: isinya String → crash
+println(res.getOrNull()?.name)
+
+// 404 berulang tidak lagi membuka circuit breaker:
+repeat(10) { api.cari("tidak-ada") }
+```
+
+## ✨ Fitur 2.1.0
 
 | Fitur | Kelas | Kegunaan |
 |---|---|---|
@@ -207,6 +243,12 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 
 ## 🔁 Migrasi
 
+### 2.1.0 → 2.1.1 (perbaikan; tidak ada API dihapus)
+
+Cukup ganti nomor versi. Perubahan perilaku yang disengaja: query memakai `%20`, error 4xx tidak
+membuka circuit breaker, `parse()` mengikuti `WnrCoreConfig.converter`, dan mock tanpa rule bisa
+gagal cepat bila `mockFallbackToNetwork = false`.
+
 ### 2.0.0 → 2.1.0 (aditif, tidak ada breaking change)
 
 | Item | Catatan |
@@ -226,17 +268,17 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 ## ✅ Verifikasi & audit
 
 Semua angka di bawah berasal dari eksekusi nyata (rincian di
-[`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md)):
+[`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md)):
 
 | Pemeriksaan | Hasil |
 |---|---|
 | Kompilasi `wnr-annotations` (tanpa dependensi) | ✅ 76 class, 0 error |
 | Kompilasi `wnr-core` (butuh annotations + okhttp/gson/coroutines) | ✅ 108 class, 0 error |
-| Kompilasi `wnr-tools` (butuh core + reflect) | ✅ 23 class, 0 error |
-| Kompilasi test core (friend-path, seperti Gradle) | ✅ 51 class, 0 error |
-| Kompilasi test tools | ✅ 7 class, 0 error |
+| Kompilasi `wnr-tools` (butuh core + reflect) | ✅ 24 class, 0 error |
+| Kompilasi test core (friend-path, seperti Gradle) | ✅ 71 class, 0 error |
+| Kompilasi test tools | ✅ 8 class, 0 error |
 | Kompilasi `sample-app` | ✅ 7 class, 0 error |
-| Unit test (9 kelas) | ✅ **66 lulus, 0 gagal** |
+| Unit test (11 kelas) | ✅ **84 lulus, 0 gagal** |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |

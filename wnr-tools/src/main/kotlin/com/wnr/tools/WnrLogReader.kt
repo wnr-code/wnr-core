@@ -1,6 +1,6 @@
 /**
  * Nama File    : WnrLogReader.kt
- * Versi        : v2.1.0-AuditFix
+ * Versi        : v2.1.1-AuditFix
  * Dibuat Oleh  : wnr-code (https://github.com/wnr-code)
  * Pengembang   : AEP
  *
@@ -22,7 +22,7 @@ import java.io.File
 
 object WnrLogReader {
 
-    private const val VERSION = "v2.1.0"
+    private const val VERSION = "v2.1.1"
 
     @JvmStatic
     fun main(args: Array<String>) {

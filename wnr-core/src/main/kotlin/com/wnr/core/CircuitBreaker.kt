@@ -79,7 +79,9 @@ object CircuitBreaker {
         val result = block()
         when (result) {
             is WnrResponse.Success -> onSuccess()
-            is WnrResponse.Error -> onFailure()
+            // BUG 2.1.1: dulu SEMUA error dihitung, termasuk 400/401/404 (kesalahan
+            // pemanggil). Akibatnya breaker bisa terbuka hanya karena input salah.
+            is WnrResponse.Error -> if (RetryManager.isTransientFailure(result)) onFailure()
             WnrResponse.Loading -> Unit
         }
         return result

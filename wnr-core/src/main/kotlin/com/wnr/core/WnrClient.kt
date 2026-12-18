@@ -142,22 +142,38 @@ class WnrClient internal constructor(
      * (biasanya kecil) dan dikembalikan sebagai [WnrResponse.Error].
      */
     suspend fun executeStreaming(request: Request): WnrResponse<StreamedResponse> = withContext(Dispatchers.IO) {
+        val startedAt = System.currentTimeMillis()
+
+        fun recordMetric(code: Int) {
+            if (!WnrCoreConfig.enableMetrics) return
+            WnrMetrics.record(
+                method = request.method,
+                endpoint = request.url.encodedPath(),
+                code = code,
+                durationMs = System.currentTimeMillis() - startedAt
+            )
+        }
+
         try {
             val response = httpClient.newCall(request).execute()
             if (!response.isSuccessful) {
                 val errorBody = runCatching { response.body?.string() ?: "" }.getOrDefault("")
                 val hint = RetryManager.parseRetryAfter(response.headers.get("Retry-After"))
                 response.close()
+                recordMetric(response.code)
                 return@withContext WnrResponse.Error(
                     code = response.code,
                     message = errorBody.ifBlank { response.message },
                     retryAfterMs = hint
                 )
             }
+            recordMetric(response.code)
             WnrResponse.Success(StreamedResponse(response, response.code))
         } catch (e: IOException) {
+            recordMetric(-1)
             WnrResponse.Error(-1, e.message ?: "Koneksi gagal", e)
         } catch (e: Exception) {
+            recordMetric(-1)
             WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan tidak diketahui", e)
         }
     }
@@ -269,12 +285,22 @@ class WnrClient internal constructor(
     /** Satu eksekusi HTTP tanpa retry (mock & log diterapkan di sini). */
     private suspend fun executeRaw(request: Request): WnrResponse<String> = withContext(Dispatchers.IO) {
         if (WnrCoreConfig.enableMocking) {
-            MockEngine.respond(request)?.let { (status, body) ->
+            val mocked = MockEngine.respond(request)
+            if (mocked != null) {
+                val (status, body) = mocked
                 return@withContext if (status in 200..299) {
                     WnrResponse.Success(body)
                 } else {
                     WnrResponse.Error(status, body)
                 }
+            }
+            // 2.1.1: perilaku saat tidak ada rule bisa diatur lewat config.
+            if (!WnrCoreConfig.mockFallbackToNetwork) {
+                return@withContext WnrResponse.Error(
+                    404,
+                    "Mock tidak ditemukan untuk ${request.method} ${request.url.encodedPath()} " +
+                        "(mockFallbackToNetwork = false)"
+                )
             }
         }
 
@@ -364,13 +390,22 @@ class WnrClient internal constructor(
     private fun encode(value: String): String =
         java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    /** Menyisipkan global header dari config (tanpa menimpa header request). */
+    /**
+     * Menyisipkan global header dari config.
+     * BUG 2.1.1: `User-Agent` dulu SELALU ditimpa, menghapus UA khusus yang sudah
+     * di-set pemanggil. Sekarang hanya dipasang bila header belum ada.
+     */
     private fun injectDefaultHeaders(builder: Request.Builder) {
         WnrCoreConfig.defaultHeaders.forEach { (key, value) ->
             builder.header(key, value)
         }
         val agent = WnrCoreConfig.userAgent
-        if (!agent.isNullOrBlank()) builder.header("User-Agent", agent)
+        if (!agent.isNullOrBlank()) {
+            val probe = builder.build()
+            if (probe.header("User-Agent") == null) {
+                builder.header("User-Agent", agent)
+            }
+        }
     }
 
     // ========================== BUILDER DSL ===========================

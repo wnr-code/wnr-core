@@ -21,7 +21,7 @@ class WnrRequestTest {
             .addQuery("page", "2")
             .buildUrl()
 
-        assertEquals("https://api.example.com/search?q=kotlin+android&page=2", url)
+        assertEquals("https://api.example.com/search?q=kotlin%20android&page=2", url)
     }
 
     @Test

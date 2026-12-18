@@ -63,7 +63,4 @@ class RequestCoalescer {
     /** Jumlah request yang sedang berjalan. */
     suspend fun size(): Int = mutex.withLock { inFlight.size }
 
-    fun clear() {
-        inFlight.clear()
-    }
 }

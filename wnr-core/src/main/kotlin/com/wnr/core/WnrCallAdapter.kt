@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
+import java.lang.reflect.TypeVariable
+import java.lang.reflect.WildcardType
 
 object WnrCallAdapter {
 
@@ -59,17 +61,45 @@ object WnrCallAdapter {
         }
     }
 
-    /** Tipe payload di dalam `WnrResponse<T>` / `Flow<WnrResponse<T>>`. */
+    /**
+     * Tipe payload di dalam `WnrResponse<T>` / `Flow<WnrResponse<T>>`.
+     *
+     * BUG 2.1.1: untuk fungsi `suspend`, JVM menghasilkan `Continuation<? super T>`,
+     * sehingga tipenya berupa [WildcardType]. Dulu `payloadTypeOf` mengembalikan
+     * `null` → body SELALU dikembalikan sebagai String mentah, bukan model.
+     */
     fun payloadTypeOf(type: Type): Type? {
         val raw = rawClassOf(type) ?: return null
+        val normalized = unwrap(type)
         if (raw == WnrResponse::class.java) {
-            return (type as? ParameterizedType)?.actualTypeArguments?.firstOrNull()
+            return (normalized as? ParameterizedType)?.actualTypeArguments?.firstOrNull()?.let { unwrap(it) }
         }
         if (Flow::class.java.isAssignableFrom(raw)) {
-            val inner = (type as? ParameterizedType)?.actualTypeArguments?.firstOrNull() ?: return null
+            val inner = (normalized as? ParameterizedType)?.actualTypeArguments?.firstOrNull() ?: return null
             return payloadTypeOf(inner)
         }
         return null
+    }
+
+    /**
+     * Lepaskan `? extends T`, `? super T`, dan type variable menjadi tipe nyata.
+     *
+     * Penting: `Continuation<? super T>` menghasilkan wildcard **contravariant**
+     * yang tipe sebenarnya ada di `lowerBounds`, bukan `upperBounds` (yang hanya
+     * `Object`). Mengabaikan hal ini membuat payload type selalu `null`.
+     */
+    internal fun unwrap(type: Type): Type = when (type) {
+        is WildcardType -> {
+            val lower = type.lowerBounds.firstOrNull()
+            val upper = type.upperBounds.firstOrNull()
+            when {
+                lower != null && lower != Any::class.java -> unwrap(lower)
+                upper != null && upper != Any::class.java -> unwrap(upper)
+                else -> type
+            }
+        }
+        is TypeVariable<*> -> type.bounds.firstOrNull()?.let { unwrap(it) } ?: type
+        else -> type
     }
 
     /** Ubah hasil mentah (String) menjadi `WnrResponse<Any?>` dengan payload terparse. */
@@ -98,16 +128,17 @@ object WnrCallAdapter {
             WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan", e)
         }
 
-    internal fun rawClassOf(type: Type): Class<*>? = when (type) {
-        is Class<*> -> type
-        is ParameterizedType -> type.rawType as? Class<*>
+    internal fun rawClassOf(type: Type): Class<*>? = when (val t = unwrap(type)) {
+        is Class<*> -> t
+        is ParameterizedType -> t.rawType as? Class<*>
         else -> null
     }
 
-    internal fun readableName(type: Type): String = when (type) {
-        is Class<*> -> type.simpleName
-        is ParameterizedType -> "${(type.rawType as? Class<*>)?.simpleName}<${type.actualTypeArguments.joinToString(", ") { readableName(it) }}>"
-        else -> type.typeName
+    internal fun readableName(type: Type): String = when (val t = unwrap(type)) {
+        is Class<*> -> t.simpleName
+        is ParameterizedType ->
+            "${(t.rawType as? Class<*>)?.simpleName}<${t.actualTypeArguments.joinToString(", ") { readableName(it) }}>"
+        else -> t.typeName
     }
 
     /** Versi blocking untuk method non-suspend (jangan dipanggil di main thread Android). */

@@ -83,8 +83,8 @@ android {
 }
 
 dependencies {
-    implementation("com.github.wnr-code:wnr-annotations:2.1.0")
-    implementation("com.github.wnr-code:wnr-core:2.1.0")
+    implementation("com.github.wnr-code:wnr-annotations:2.1.1")
+    implementation("com.github.wnr-code:wnr-core:2.1.1")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
@@ -150,7 +150,7 @@ Sebagai dependency di proyek IDEA lain:
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.1.0")   // via JitPack
+    implementation("com.github.wnr-code:wnr-core:2.1.1")   // via JitPack
 }
 ```
 
@@ -162,7 +162,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.1.0")   // atau project(":wnr-core")
+    implementation("com.github.wnr-code:wnr-core:2.1.1")   // atau project(":wnr-core")
 }
 ```
 
@@ -214,7 +214,7 @@ gradle wrapper --gradle-version 8.11.1   # sekali di proyek Anda
 <dependency>
   <groupId>com.wnr</groupId>
   <artifactId>wnr-core</artifactId>
-  <version>2.1.0</version>
+  <version>2.1.1</version>
 </dependency>
 ```
 
@@ -225,7 +225,7 @@ gradle wrapper --gradle-version 8.11.1   # sekali di proyek Anda
 | Gejala | Penyebab | Solusi |
 |---|---|---|
 | `Unsupported class file major version 65` | memakai JDK 11/17 dengan toolchain 21 | pakai JDK 17+, atau `-PwnrTargetJvm=11` |
-| `Could not find com.github.wnr-code:wnr-core:2.1.0` | JitPack belum build tag tersebut | `publishToMavenLocal()` lalu `mavenLocal()`, atau tunggu JitPack selesai build |
+| `Could not find com.github.wnr-code:wnr-core:2.1.1` | JitPack belum build tag tersebut | `publishToMavenLocal()` lalu `mavenLocal()`, atau tunggu JitPack selesai build |
 | `NoClassDefFoundError: kotlinx/coroutines/...` | dependency di-set `compileOnly` | pakai `implementation`/`api` seperti contoh |
 | `Duplicate class kotlin-stdlib` | stdlib dibundel manual | hapus `implementation(files("libs/kotlin-stdlib.jar"))` |
 | `minSdk 21` error `java.time` | desugaring belum aktif | `isCoreLibraryDesugaringEnabled = true` + `desugar_jdk_libs` |
@@ -248,5 +248,6 @@ Sebelum merilis:
 ```
 
 Semua langkah di atas sudah diverifikasi secara statis di repo ini (lihat
-[`AUDIT-2.1.0.md`](AUDIT-2.1.0.md) untuk rincian apa yang bisa & belum bisa dijalankan
+[`AUDIT-2.1.1.md`](AUDIT-2.1.1.md) (audit terbaru) dan [`AUDIT-2.1.0.md`](AUDIT-2.1.0.md)
+untuk rincian apa yang bisa & belum bisa dijalankan
 di lingkungan tanpa internet Maven).

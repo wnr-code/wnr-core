@@ -83,11 +83,22 @@ object Downloader {
         target.parentFile?.mkdirs()
 
         if (target.exists() && !options.overwrite) {
+            // BUG 2.1.1: dulu mengembalikan expectedSha256 seolah sudah diverifikasi.
+            // Sekarang hash benar-benar dihitung (murah untuk file lokal).
             return@withContext DownloadResult.Success(
                 file = target,
                 bytes = target.length(),
                 resumed = false,
-                sha256 = options.expectedSha256 ?: null
+                sha256 = options.expectedSha256?.let { expected ->
+                    val actual = sha256(target)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        listener?.onError("Checksum tidak cocok (diharapkan $expected, didapat $actual)")
+                        return@withContext DownloadResult.Failure(
+                            "Checksum tidak cocok (diharapkan $expected, didapat $actual)"
+                        )
+                    }
+                    actual
+                }
             )
         }
 

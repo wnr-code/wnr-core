@@ -1,7 +1,10 @@
-# 📘 Panduan Lengkap WNR Core 2.1.0
+# 📘 Panduan Lengkap WNR Core 2.1.1
 
 > Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
 > ditulis untuk pengembang yang baru pertama kali melihat library ini.
+
+> Riwayat fitur per versi + contoh pemakaian: [`VERSI-FITUR.md`](VERSI-FITUR.md)
+> Audit rilis ini: [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md)
 
 Daftar isi:
 
@@ -259,10 +262,11 @@ val res = client.uploadFile(
     file = File(context.cacheDir, "foto.jpg"),
     mimeType = "image/jpeg",
     listener = object : ProgressListener {
-        override fun onStart() = runOnUiThread { showProgress(0) }
-        override fun onProgress(percent: Int) = runOnUiThread { showProgress(percent) }
-        override fun onSuccess() = runOnUiThread { showProgress(100) }
-        override fun onError(msg: String) = runOnUiThread { toast(msg) }
+        // Catatan audit 2.1.1: nama method di dokumentasi lama salah
+        // (dulu ditulis onStart/onProgress/onSuccess — itu milik DownloadListener).
+        override fun onProgressChanged(percentage: Int) = runOnUiThread { showProgress(percentage) }
+        override fun onCompleted(durationMs: Long) = runOnUiThread { showProgress(100) }
+        override fun onError(exception: Exception) = runOnUiThread { toast(exception.message ?: "gagal") }
     }
 )
 ```
@@ -579,10 +583,10 @@ data class User(
 
 ```bash
 # dari file JSON
-java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -f sample.json -n User -o out/
+java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -i sample.json -r User -o out/ -p com.example.model
 
 # dari stdin
-echo '{"id":1}' | java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -n User
+cat sample.json | java -cp wnr-core.jar com.wnr.tools.WnrModelGenCli -i - -r User
 ```
 
 ---
@@ -748,7 +752,7 @@ Default sink menulis ke stdout. Contoh output:
 
 | Properti | Default | Arti |
 |---|---|---|
-| `VERSION` | `"2.1.0"` | versi library (read-only) |
+| `VERSION` | `"2.1.1"` | versi library (read-only) |
 | `enableLogging` | `false` | log semua request/response |
 | `debugMode` | `false` | log tambahan (rate limit, dsb.) |
 | `maxRetryCount` | `3` | retry default |
@@ -757,7 +761,7 @@ Default sink menulis ke stdout. Contoh output:
 | `downloadTimeoutSeconds` | `60` | timeout baca body |
 | `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
 | `defaultHeaders` | `{}` | header untuk semua request |
-| `userAgent` | `wnr-core/2.1.0` | User-Agent default |
+| `userAgent` | `wnr-core/2.1.1` | User-Agent default |
 | `converter` | `GsonConverter` | SPI parsing JSON ⇄ objek |
 | `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
 | `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |
@@ -768,6 +772,7 @@ Default sink menulis ke stdout. Contoh output:
 | `retryBackoffMultiplier` | `2.0` | pengali backoff |
 | `circuitBreakerResetTimeMs` | `60000` | lama sirkuit terbuka sebelum dicoba lagi |
 | `enableMocking` | `false` | aktifkan `MockEngine` |
+| `mockFallbackToNetwork` | `true` | bila tidak ada rule mock: teruskan ke jaringan (`false` = gagal cepat) |
 | `enableMetrics` | `false` | aktifkan `WnrMetrics` |
 | `coalesceIdenticalRequests` | `true` | aktifkan penggabungan request |
 | `redactSensitiveHeaders` | `true` | samarkan header sensitif saat log |
@@ -895,6 +900,10 @@ Aturan praktis:
 
 **Sudah tersedia sejak 2.1.0:** Gradle Wrapper, SDK modular 3 lapis, `@Streaming`
 (`StreamedResponse`), retry berbasis `Retry-After`, dan konverter JSON yang bisa diganti.
+
+**Diperbaiki di 2.1.1:** payload type fungsi `suspend` (dulu selalu String mentah),
+circuit breaker yang terbuka karena 4xx, `@Path` tanpa encoding, `@Field` tanpa form yang
+diabaikan diam-diam, `parse()` yang mengabaikan konverter, dan opsi panjang CLI.
 
 **Belum ada (jujur):**
 

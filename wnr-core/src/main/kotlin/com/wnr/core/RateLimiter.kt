@@ -49,7 +49,12 @@ class TokenBucket(
     private var lastRefill: Long = clock()
 
     /** Ambil [count] token bila tersedia. */
-    fun tryAcquire(count: Int = 1, now: Long = clock()): Boolean = synchronized(lock) {
+    fun tryAcquire(count: Int = 1, now: Long = clock()): Boolean {
+        require(count <= capacity) { "count ($count) melebihi capacity ($capacity) — token tidak akan pernah tersedia" }
+        return tryAcquireInternal(count, now)
+    }
+
+    private fun tryAcquireInternal(count: Int, now: Long): Boolean = synchronized(lock) {
         refill(now)
         if (tokens >= count) {
             tokens -= count
@@ -63,7 +68,12 @@ class TokenBucket(
      * Berapa milidetik harus menunggu sampai [count] token tersedia.
      * 0 berarti boleh langsung jalan.
      */
-    fun millisUntilAvailable(count: Int = 1, now: Long = clock()): Long = synchronized(lock) {
+    fun millisUntilAvailable(count: Int = 1, now: Long = clock()): Long {
+        require(count <= capacity) { "count ($count) melebihi capacity ($capacity)" }
+        return millisUntilAvailableInternal(count, now)
+    }
+
+    private fun millisUntilAvailableInternal(count: Int, now: Long): Long = synchronized(lock) {
         refill(now)
         if (tokens >= count) return 0L
         val missing = count - tokens
