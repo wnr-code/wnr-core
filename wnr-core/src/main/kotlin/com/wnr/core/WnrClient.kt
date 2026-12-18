@@ -151,7 +151,7 @@ class WnrClient internal constructor(
             if (!WnrCoreConfig.enableMetrics) return
             WnrMetrics.record(
                 method = request.method,
-                endpoint = request.url.encodedPath(),
+                endpoint = request.url.encodedPath,
                 code = code,
                 durationMs = System.currentTimeMillis() - startedAt
             )
@@ -335,7 +335,7 @@ class WnrClient internal constructor(
                 return@withContext Attempt(
                     WnrResponse.Error(
                         404,
-                        "Mock tidak ditemukan untuk ${request.method} ${request.url.encodedPath()} " +
+                        "Mock tidak ditemukan untuk ${request.method} ${request.url.encodedPath} " +
                             "(mockFallbackToNetwork = false)"
                     ),
                     404
@@ -401,7 +401,7 @@ class WnrClient internal constructor(
             }
             WnrMetrics.record(
                 method = request.method,
-                endpoint = request.url.encodedPath(),
+                endpoint = request.url.encodedPath,
                 code = code,
                 durationMs = System.currentTimeMillis() - startedAt,
                 attempts = attempts.coerceAtLeast(1)
