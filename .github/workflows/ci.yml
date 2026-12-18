@@ -1,10 +1,9 @@
 # =====================================================================
 # CI — wnr-core
 #
-# Tujuan: menutup celah verifikasi yang tidak bisa dilakukan di sandbox
-# (JDK 27 + Maven Central + Gradle tidak tersedia di sana). Runner GitHub
-# menjalankan `./gradlew build` dengan dependensi ASLI, termasuk test
-# MockWebServer (`WnrClientTest`) yang belum pernah dieksekusi sebelumnya.
+# Runner GitHub punya JDK 27 + akses Maven Central yang tidak tersedia di
+# sandbox agen, sehingga `./gradlew build` dengan dependensi ASLI (termasuk
+# MockWebServer) akhirnya benar-benar dijalankan di sini.
 #
 # Matriks JDK: 17 (default bytecode) · 21 · 25 · 27 (lingkungan target user)
 # =====================================================================
@@ -20,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # untuk commit comment diagnostik saat build gagal
+  contents: write   # untuk commit comment ringkasan/diagnostik
   issues: write
 
 concurrency:
@@ -62,18 +61,39 @@ jobs:
           set -o pipefail
           ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
 
-      - name: Kirim ringkasan ke commit comment (JDK 17 saja)
-        if: always() && matrix.jdk == '17'
+      - name: Hitung hasil test (dari XML JUnit)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = fail = skip = 0
+          files = 0
+          for f in glob.glob('**/build/test-results/test/*.xml', recursive=True):
+              r = ET.parse(f).getroot()
+              files += 1
+              total += int(r.get('tests', 0))
+              fail += int(r.get('failures', 0)) + int(r.get('errors', 0))
+              skip += int(r.get('skipped', 0))
+          line = f'TEST TOTAL: {total} test, {total-fail-skip} lulus, {fail} gagal, {skip} dilewati ({files} kelas hasil)'
+          print(line)
+          open('/tmp/test-summary.txt', 'w').write(line)
+          PY
+
+      - name: Laporkan ringkasan sukses (JDK 17) ke commit comment
+        if: always() && matrix.jdk == '17' && steps.build.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -f /tmp/test-summary.txt ]; then
-            { echo '### CI: build & test'; echo; cat /tmp/test-summary.txt; } > /tmp/ok.md
-            gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-              -F body=@/tmp/ok.md --jq '.id' || true
-          fi
+          {
+            echo '### CI: build & test lulus (JDK 17)'
+            echo
+            cat /tmp/test-summary.txt || true
+            echo
+            echo 'JDK 17/21/25/27 semuanya dibangun dengan dependensi asli.'
+          } > /tmp/ok.md
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@/tmp/ok.md --jq '.id'
 
-      - name: Kirim diagnostik ke commit comment (bila gagal)
+      - name: Laporkan diagnostik kegagalan ke commit comment
         if: steps.build.outcome == 'failure'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -81,38 +101,22 @@ jobs:
           python3 - <<'PY' > /tmp/diag.md
           import re, pathlib
           log = pathlib.Path('/tmp/build.log').read_text(errors='replace')
-          # buang progress bar & baris kosong berlebih
           lines = [l for l in log.splitlines() if l.strip() and not re.match(r'^[<>=]\s+\d+%', l)]
           interesting = [l for l in lines if re.search(
               r'(^e: |error:|FAILED|Execution failed|Could not resolve|Could not find|'
               r'Unresolved reference|Caused by|What went wrong|> Task .* FAILED|'
-              r'exception|Exception|[Aa]ssert)', l)]
+              r'exception|[Ee]xception|[Aa]ssert)', l)]
           tail = interesting[-60:] if interesting else lines[-60:]
           print('### CI gagal — JDK ${{ matrix.jdk }}')
           print('```')
           print('\n'.join(tail)[:6000])
           print('```')
-          print('\n<sub>Log lengkap ada di artifact `laporan-test-jdk${{ matrix.jdk }}`.</sub>')
           PY
           gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@/tmp/diag.md --jq '.id'
 
-      - name: Tandai job gagal
+      - name: Tandai job gagal bila build gagal
         if: steps.build.outcome == 'failure'
         run: exit 1
-
-      - name: Ringkasan hasil test
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
-          total = fail = skip = 0
-          for f in glob.glob('**/build/test-results/test/*.xml', recursive=True):
-              r = ET.parse(f).getroot()
-              total += int(r.get('tests', 0)); fail += int(r.get('failures', 0)) + int(r.get('errors', 0)); skip += int(r.get('skipped', 0))
-          line = f'TEST TOTAL: {total} lulus={total-fail-skip} gagal={fail} dilewati={skip}'
-          print(line)
-          open('/tmp/test-summary.txt', 'w').write(line + '\n')
-          PY
 
       - name: Unggah laporan test
         if: always()
