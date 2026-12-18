@@ -20,7 +20,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # untuk commit comment diagnostik saat build gagal
+  issues: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,10 +38,10 @@ jobs:
         jdk: ['17', '21', '25', '27']
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Siapkan JDK ${{ matrix.jdk }} (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ matrix.jdk }}
@@ -52,7 +53,38 @@ jobs:
           ./gradlew --version --no-daemon
 
       - name: Build + seluruh unit test
-        run: ./gradlew build --no-daemon --stacktrace
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+
+      - name: Kirim diagnostik ke commit comment (bila gagal)
+        if: steps.build.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY' > /tmp/diag.md
+          import re, pathlib
+          log = pathlib.Path('/tmp/build.log').read_text(errors='replace')
+          # buang progress bar & baris kosong berlebih
+          lines = [l for l in log.splitlines() if l.strip() and not re.match(r'^[<>=]\s+\d+%', l)]
+          interesting = [l for l in lines if re.search(
+              r'(^e: |error:|FAILED|Execution failed|Could not resolve|Could not find|'
+              r'Unresolved reference|Caused by|What went wrong|> Task .* FAILED|'
+              r'exception|Exception|[Aa]ssert)', l)]
+          tail = interesting[-60:] if interesting else lines[-60:]
+          print('### CI gagal — JDK ${{ matrix.jdk }}')
+          print('```')
+          print('\n'.join(tail)[:6000])
+          print('```')
+          print('\n<sub>Log lengkap ada di artifact `laporan-test-jdk${{ matrix.jdk }}`.</sub>')
+          PY
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@/tmp/diag.md --jq '.id'
+
+      - name: Tandai job gagal
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Ringkasan hasil test
         if: always()
@@ -84,10 +116,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Siapkan JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
