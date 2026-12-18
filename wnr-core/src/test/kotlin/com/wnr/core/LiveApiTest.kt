@@ -129,7 +129,9 @@ class LiveApiTest {
             assertTrue(resp is WnrResponse.Success, "harus sukses")
             val json = (resp as WnrResponse.Success).data
 
-            assertEquals(1, JsonQuery.int(json, "data.surah.numberOfAyahs"), "jumlah ayat surah 1")
+            // Al-Faatiha punya 7 ayat (bukan 1 — `number` surah-nya yang 1).
+            assertEquals(7, JsonQuery.int(json, "data.surah.numberOfAyahs"), "jumlah ayat surah 1")
+            assertEquals(1, JsonQuery.int(json, "data.surah.number"), "nomor surah")
             assertEquals(1, JsonQuery.int(json, "data.numberInSurah"), "nomor ayat dalam surah")
             assertNotNull(JsonQuery.string(json, "data.text"), "teks terjemahan harus ada")
             assertEquals("id.indonesian", JsonQuery.string(json, "data.edition.identifier"))

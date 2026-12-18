@@ -54,5 +54,6 @@ tasks.register<JavaExec>("liveDemo") {
     group = "application"
     description = "Demo nyata memakai API publik https://v1.quran.cgs.my.id/api"
     classpath = sourceSets["main"].runtimeClasspath
-    mainClass.set("com.sample.app.QuranLiveDemo")
+    // `fun main` top-level di QuranLiveDemo.kt menghasilkan kelas QuranLiveDemoKt
+    mainClass.set("com.sample.app.QuranLiveDemoKt")
 }
