@@ -13,8 +13,8 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | Query string (di-encode RFC 3986) | ✅ | `WnrClient.urlFor` | teruji (spasi → `%20`) |
 | Header default + User-Agent | ✅ | `WnrCoreConfig`, `WnrClient` | userAgent `wnr-core/2.1.1`, tidak menimpa UA pemanggil |
 | HTTP cache disk | ✅ | `Builder.cache()` | bergantung header server |
-| Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | clock bisa di-inject untuk test |
-| Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | 5 pemanggil → 1 request (teruji) |
+| Batas laju (token bucket) | ✅ | `TokenBucket`, `RateLimitInterceptor` | `tryAcquireWaiting` + `rejectedRequests()`; clock bisa di-inject |
+| Gabung request identik | ✅ | `RequestCoalescer`, `getCoalesced()` | klaim slot atomik; 24 pemanggil paralel → 1 request (400 putaran, 0 dobel) |
 | Timeout total per call | ✅ | `WnrCoreConfig.callTimeoutSeconds` | 0 = tanpa batas |
 | `close()` / shutdown | ✅ | `WnrClient.close()` | dispatcher + pool + cache |
 | Streaming body (`@Streaming`) | 🟡 | `executeStreaming`, `StreamedResponse` | kode + jalur error teruji; sukses belum diuji server nyata |
@@ -136,8 +136,8 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 
 ## Ringkasan angka
 
-- Kelas terkompilasi: **294** (annotations 76 · core 108 · tools 24 · test 79 · sample 7)
-- Unit test: **84 lulus, 0 gagal** (11 kelas)
+- Kelas terkompilasi: **320** (annotations 76 · core 109 · tools 24 · test 104 · sample 7)
+- Unit test: **94 lulus, 0 gagal** (12 kelas)
 - Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
 - Error kompilasi: **0** (baseline sebelum audit: 118)
 - Akses `internal` lintas modul: **0** · kelas duplikat: **0**

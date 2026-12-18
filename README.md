@@ -10,7 +10,7 @@
 [![JVM](https://img.shields.io/badge/JVM-17%2B-blue?style=flat-square)](#-kompatibilitas)
 [![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-integrasi-ide)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-84%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
+[![Tests](https://img.shields.io/badge/tests-94%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
 
 **Repo:** <https://github.com/wnr-code/wnr-core>
 
@@ -180,6 +180,12 @@ Tidak ada API baru — rilis ini menutup **16 bug** hasil audit kedua
 | 14 | `executeStreaming` tidak masuk metrik | statistik bolong | tercatat |
 | 15 | Mock tanpa rule selalu ke jaringan | demo tidak deterministik | `mockFallbackToNetwork` |
 | 16 | `TokenBucket` bisa menggantung; `clear()` race | hang / race | `require(count <= capacity)`, `clear()` dihapus |
+| 17 | **Coalescer: klaim slot tidak atomik** | dua pemanggil jadi "pemilik" → request terkirim 2× (terbukti 3/400) | klaim atomik satu `withLock` |
+| 18 | Coalescer: pembatalan pemilik menulari penumpang | penumpang ikut `CancellationException` | jadi `Error(-1, "dibatalkan")` |
+| 19 | `TokenBucket` menerima `count` negatif | token **bertambah** melebihi kapasitas | `require(count in 1..capacity)` |
+| 20 | Waktu tunggu dipotong (333 dari 333,3 ms) | tidur dua kali | dibulatkan ke atas |
+| 21 | **RateLimitInterceptor** tidak memeriksa hasil `tryAcquire` | batas laju bisa jebol | `tryAcquireWaiting` + batas waktu |
+| 22 | Coalescing hanya bisa diatur global | tak bisa per-request | parameter `coalesce` |
 
 ```kotlin
 // Bukti paling terasa — sekarang benar-benar model:
@@ -273,12 +279,12 @@ Semua angka di bawah berasal dari eksekusi nyata (rincian di
 | Pemeriksaan | Hasil |
 |---|---|
 | Kompilasi `wnr-annotations` (tanpa dependensi) | ✅ 76 class, 0 error |
-| Kompilasi `wnr-core` (butuh annotations + okhttp/gson/coroutines) | ✅ 108 class, 0 error |
+| Kompilasi `wnr-core` (butuh annotations + okhttp/gson/coroutines) | ✅ 109 class, 0 error |
 | Kompilasi `wnr-tools` (butuh core + reflect) | ✅ 24 class, 0 error |
-| Kompilasi test core (friend-path, seperti Gradle) | ✅ 71 class, 0 error |
+| Kompilasi test core (friend-path, seperti Gradle) | ✅ 96 class, 0 error |
 | Kompilasi test tools | ✅ 8 class, 0 error |
 | Kompilasi `sample-app` | ✅ 7 class, 0 error |
-| Unit test (11 kelas) | ✅ **84 lulus, 0 gagal** |
+| Unit test (12 kelas) | ✅ **94 lulus, 0 gagal** |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |

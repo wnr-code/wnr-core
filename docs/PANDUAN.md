@@ -431,6 +431,24 @@ Karena `clock` bisa di-inject, `TokenBucket` mudah diuji deterministik:
 val bucket = TokenBucket(capacity = 2, refillPerSecond = 1.0) { fakeNow }
 ```
 
+**API tambahan (2.1.1):**
+
+```kotlin
+// Tunggu token maksimal 300ms; false bila tidak sempat (tidak ada token terpakai).
+val dapat = bucket.tryAcquireWaiting(count = 1, maxWaitMs = 300)
+
+// Berapa request yang ditolak karena batas tunggu habis.
+val ditolak = (interceptor).rejectedRequests()
+```
+
+**Perilaku yang sudah diperbaiki (audit lanjutan 2.1.1):**
+
+| Sebelum | Sesudah |
+|---|---|
+| `tryAcquire(-5)` justru **menambah** token melebihi kapasitas | `count` wajib `1..capacity`, selain itu `IllegalArgumentException` |
+| `millisUntilAvailable` memotong desimal (333ms untuk 333,3ms) → tidur dua kali | dibulatkan **ke atas** (334ms) |
+| interceptor tidur lalu `tryAcquire()` **tanpa memeriksa hasil** → batas bisa jebol | menunggu bersyarat + batas waktu; gagal → `IOException` + dihitung |
+
 ### Coalescing (gabung request identik)
 
 Masalah nyata: 3 widget meminta `/profile` bersamaan → 3 request, 3× kuota terpakai.
@@ -445,6 +463,21 @@ request berikutnya tetap ke jaringan). Statistiknya bisa dilihat:
 ```kotlin
 client.coalescedJoins()   // berapa pemanggil yang menumpang
 ```
+
+Bisa dinyalakan/dimatikan **per panggilan** tanpa mengubah konfigurasi global:
+
+```kotlin
+client.getCoalesced("/profile", coalesce = true)    // paksa gabung
+client.getCoalesced("/profile", coalesce = false)   // paksa request sendiri
+```
+
+**Perilaku yang sudah diperbaiki (audit lanjutan 2.1.1):**
+
+| Sebelum | Sesudah |
+|---|---|
+| Klaim slot tidak atomik (cek lalu sisip di dua kunci) → dua pemanggil bisa sama-sama menjadi pemilik, **request terkirim dua kali** | klaim atomik dalam satu `withLock` |
+| Pemilik dibatalkan → penumpang ikut menerima `CancellationException` (bisa membatalkan scope-nya) | penumpang menerima `WnrResponse.Error(-1, "Request dibatalkan oleh pemanggil lain")` selama konteksnya masih aktif |
+| `finally` menghapus slot tanpa memeriksa pemilik | hanya menghapus bila slot masih miliknya |
 
 ### HTTP cache
 

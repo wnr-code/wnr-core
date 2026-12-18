@@ -88,10 +88,12 @@ class WnrClient internal constructor(
      */
     suspend fun getCoalesced(
         endpoint: String,
-        query: Map<String, String> = emptyMap()
+        query: Map<String, String> = emptyMap(),
+        // Audit 2.1.1 (C-03): bisa dipaksa per-panggilan tanpa mengubah konfigurasi global.
+        coalesce: Boolean = WnrCoreConfig.coalesceIdenticalRequests
     ): WnrResponse<String> {
         val url = urlFor(endpoint, query)
-        if (!WnrCoreConfig.coalesceIdenticalRequests) return get(endpoint, query)
+        if (!coalesce) return get(endpoint, query)
 
         return coalescer.execute("GET $url") {
             val builder = Request.Builder().url(url).get()

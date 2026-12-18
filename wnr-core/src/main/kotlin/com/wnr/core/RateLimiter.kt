@@ -26,6 +26,8 @@ package com.wnr.core
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
 
 /**
  * Token bucket thread-safe.
@@ -48,10 +50,21 @@ class TokenBucket(
     private var tokens: Double = capacity.toDouble()
     private var lastRefill: Long = clock()
 
-    /** Ambil [count] token bila tersedia. */
+    /**
+     * Ambil [count] token bila tersedia.
+     *
+     * `count` harus 1..[capacity]: nilai negatif dulu justru **menambah** token
+     * (audit 2.1.1, C-04), dan nilai di atas kapasitas tidak akan pernah terpenuhi.
+     */
     fun tryAcquire(count: Int = 1, now: Long = clock()): Boolean {
-        require(count <= capacity) { "count ($count) melebihi capacity ($capacity) — token tidak akan pernah tersedia" }
+        requireValidCount(count)
         return tryAcquireInternal(count, now)
+    }
+
+    private fun requireValidCount(count: Int) {
+        require(count in 1..capacity) {
+            "count harus 1..$capacity (diberikan $count)"
+        }
     }
 
     private fun tryAcquireInternal(count: Int, now: Long): Boolean = synchronized(lock) {
@@ -69,7 +82,7 @@ class TokenBucket(
      * 0 berarti boleh langsung jalan.
      */
     fun millisUntilAvailable(count: Int = 1, now: Long = clock()): Long {
-        require(count <= capacity) { "count ($count) melebihi capacity ($capacity)" }
+        requireValidCount(count)
         return millisUntilAvailableInternal(count, now)
     }
 
@@ -77,15 +90,34 @@ class TokenBucket(
         refill(now)
         if (tokens >= count) return 0L
         val missing = count - tokens
-        ((missing / refillPerSecond) * 1000.0).toLong().coerceAtLeast(1L)
+        // ceil, bukan truncate: 1 token pada 3/detik = 333,3ms → tunggu 334ms,
+        // supaya tidak bangun terlalu cepat lalu tidur lagi (audit 2.1.1, C-05).
+        ceil((missing / refillPerSecond) * 1000.0).toLong().coerceAtLeast(1L)
     }
 
-    /** Ambil token sambil menunggu (blocking). */
+    /** Ambil token sambil menunggu tanpa batas (blocking). */
     fun acquire(count: Int = 1) {
+        requireValidCount(count)
+        while (!tryAcquire(count)) {
+            Thread.sleep(millisUntilAvailable(count))
+        }
+    }
+
+    /**
+     * Tunggu token maksimal [maxWaitMs] milidetik.
+     *
+     * @return `true` bila token didapat, `false` bila batas waktu habis (tidak ada token diambil).
+     */
+    fun tryAcquireWaiting(count: Int = 1, maxWaitMs: Long = 5_000L): Boolean {
+        requireValidCount(count)
+        require(maxWaitMs >= 0) { "maxWaitMs tidak boleh negatif" }
+        val deadline = clock() + maxWaitMs
         while (true) {
-            if (tryAcquire(count)) return
+            if (tryAcquire(count)) return true
             val wait = millisUntilAvailable(count)
-            if (wait > 0) Thread.sleep(wait)
+            // +1ms toleransi pembulatan agar tidak menolak tepat di batas.
+            if (clock() + wait > deadline + 1) return false
+            Thread.sleep(wait)
         }
     }
 
@@ -107,22 +139,34 @@ class TokenBucket(
  * Interceptor OkHttp yang menunggu sampai token tersedia.
  * Bila penantian melebihi [maxWaitMs], request digagalkan dengan `IOException`
  * supaya UI tidak menggantung terlalu lama.
+ *
+ * Catatan: `intercept` bersifat **blocking** (kontrak OkHttp). Bila dipakai dari
+ * `Dispatchers.Main`, jalankan request lewat `withContext(Dispatchers.IO)`.
  */
 class RateLimitInterceptor(
     private val bucket: TokenBucket,
     private val maxWaitMs: Long = 5_000L
 ) : Interceptor {
 
+    private val rejected = AtomicLong()
+
+    /** Jumlah request yang ditolak karena batas tunggu habis. */
+    fun rejectedRequests(): Long = rejected.get()
+
     override fun intercept(chain: Interceptor.Chain): Response {
-        val wait = bucket.millisUntilAvailable()
-        if (wait > maxWaitMs) {
-            throw IOException("Rate limit terlampaui: perlu menunggu ${wait}ms (batas ${maxWaitMs}ms).")
+        if (WnrCoreConfig.debugMode) {
+            val wait = bucket.millisUntilAvailable()
+            if (wait > 0) Logger.log("🐢 RateLimit: menunggu ${wait}ms")
         }
-        if (wait > 0) {
-            if (WnrCoreConfig.debugMode) Logger.log("🐢 RateLimit: menunggu ${wait}ms")
-            Thread.sleep(wait)
+
+        // Audit 2.1.1 (C-06): dulu token diambil dengan `tryAcquire()` tanpa memeriksa
+        // hasilnya — bila thread lain menyerobot token saat tidur, request tetap lolos
+        // dan batas laju terlampaui. Sekarang menunggu secara bersyarat + batas waktu.
+        if (!bucket.tryAcquireWaiting(count = 1, maxWaitMs = maxWaitMs)) {
+            rejected.incrementAndGet()
+            val need = bucket.millisUntilAvailable()
+            throw IOException("Rate limit terlampaui: perlu menunggu ${need}ms (batas ${maxWaitMs}ms).")
         }
-        bucket.tryAcquire()
         return chain.proceed(chain.request())
     }
 }

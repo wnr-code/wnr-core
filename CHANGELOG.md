@@ -56,11 +56,37 @@ regression test. Bukti lengkap: [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
 - Error 4xx tidak menaikkan counter circuit breaker.
 - `parse()` mengikuti konverter global.
 
+### Diperbaiki (audit lanjutan: RequestCoalescer & RateLimiter)
+
+Enam temuan konkurensi yang tidak terlihat pada test satu-thread, dibuktikan dengan beban paralel:
+
+- **`RequestCoalescer` klaim slot tidak atomik** — cek dan sisip memakai dua `withLock` terpisah,
+  sehingga dua pemanggil paralel bisa sama-sama menjadi pemilik dan **request terkirim dua kali**.
+  Reproduksi: 24 pemanggil paralel + gerbang, **3 dari 400 putaran** menghasilkan eksekusi ganda;
+  setelah perbaikan **0/400**. Klaim kini atomik dalam satu `withLock`, penghapusan hanya bila
+  slot masih miliknya.
+- **Pembatalan pemilik menulari penumpang** — penumpang menerima `CancellationException`
+  (bisa membatalkan scope-nya sendiri). Sekarang menjadi
+  `WnrResponse.Error(-1, "Request dibatalkan oleh pemanggil lain")` selama konteksnya masih aktif.
+- **`TokenBucket` menerima `count` negatif** — `tokens -= (-5)` justru **menambah** token melebihi
+  kapasitas. Validasi kini `count in 1..capacity`.
+- **Waktu tunggu dipotong bukan dibulatkan** — 333,3 ms menjadi 333 ms sehingga terjadi tidur
+  ganda; kini `ceil` (334 ms).
+- **`RateLimitInterceptor` bisa melampaui batas laju** — setelah tidur ia memanggil
+  `tryAcquire()` **tanpa** memeriksa hasilnya, jadi request tetap dikirim walau token gagal
+  diambil. Kini memakai `TokenBucket.tryAcquireWaiting()` (loop + batas waktu) dan
+  menggagalkan request dengan `IOException`, sambil menambah `rejectedRequests()`.
+- **Coalescing hanya bisa diatur global** — ditambah parameter `coalesce` pada
+  `WnrClient.getCoalesced()`.
+
+API aditif: `TokenBucket.tryAcquireWaiting()`, `RateLimitInterceptor.rejectedRequests()`,
+`RequestCoalescer.isInFlight()`.
+
 ### Test
 
-- **84 lulus, 0 gagal** (11 kelas; sebelumnya 66).
-- `BugfixTest` (15 test) + `CliTest` (3 test) baru.
-- Kompilasi 6 langkah: 0 error, 294 class.
+- **94 lulus, 0 gagal** (12 kelas; sebelumnya 66 di 2.1.0).
+- `BugfixTest` (15 test), `CliTest` (3 test), `ConcurrencyFixTest` (10 test) baru.
+- Kompilasi 6 langkah: 0 error, 320 class.
 
 ---
 

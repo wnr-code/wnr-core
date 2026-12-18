@@ -19,7 +19,7 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 1.1.0 | Audit & pemulihan proyek (118 error → 0) | 1 (test suite) | 35 |
 | 2.0.0 | Fitur profesional (mock, metrik, paginasi, OpenAPI) | 14 | 50 |
 | 2.1.0 | SDK modular + wrapper + Retry-After + streaming | 7 | 66 |
-| 2.1.1 | Audit bugfix (payload type suspend, breaker, encoding) | 0 (16 perbaikan) | 84 |
+| 2.1.1 | Audit bugfix (payload type suspend, breaker, encoding, konkurensi) | 0 (22 perbaikan) | 94 |
 
 ---
 
@@ -279,6 +279,16 @@ Rincian bukti & analisis: [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md).
 | B-20 | `executeStreaming` tidak tercatat di metrik | statistik bolong | metrik dicatat | `executeStreaming_…` |
 | B-21 | Mock tanpa rule selalu diteruskan ke jaringan | demo tidak deterministik | `WnrCoreConfig.mockFallbackToNetwork` | `mock_tanpaRuleBisaGagalCepat` |
 | B-24/25 | `RequestCoalescer.clear()` tidak aman; `TokenBucket` menggantung bila `count > capacity` | race / hang | `clear()` dihapus; `require(count <= capacity)` | tinjauan + test rate limiter |
+| C-01 | **Klaim slot coalescer tidak atomik** | dua pemanggil sama-sama "pemilik" → request terkirim **2×** (terbukti 3/400 putaran) | klaim atomik dalam satu `withLock` | `coalescer_paralelSungguhanHanyaSatuEksekusi` |
+| C-02 | Pembatalan pemilik menulari penumpang | penumpang menerima `CancellationException` | `Error(-1, "dibatalkan")` bila konteksnya aktif | `coalescer_pembatalanPemilikMenjadiErrorBagiPenumpang` |
+| C-03 | Coalescing hanya bisa global | tak bisa per-request | parameter `coalesce` di `getCoalesced()` | 2 test `getCoalesced_*` |
+| C-04 | `TokenBucket` menerima `count` negatif | token justru **bertambah** | `require(count in 1..capacity)` | `tokenBucket_menolakCountTidakValid` |
+| C-05 | Waktu tunggu dipotong (333 dari 333,3 ms) | tidur dua kali | `ceil()` | `tokenBucket_membulatkanWaktuKeAtas` |
+| C-06 | **Interceptor tidak memeriksa hasil `tryAcquire()`** | batas laju bisa jebol | `tryAcquireWaiting` + batas waktu + `rejectedRequests()` | `tokenBucket_tryAcquireWaiting…`, `rateLimiterInterceptor_…` |
+
+**API baru yang aditif (aman):** `TokenBucket.tryAcquireWaiting(count, maxWaitMs)`,
+`RateLimitInterceptor.rejectedRequests()`, `RequestCoalescer.isInFlight(key)`, dan parameter
+`coalesce` pada `WnrClient.getCoalesced()`.
 
 **Cara upgrade 2.1.0 → 2.1.1:** cukup ganti nomor versi. Tidak ada API yang dihapus;
 hanya perilaku yang diperbaiki. Bila Anda **sengaja** mengandalkan perilaku lama
@@ -295,6 +305,13 @@ implementation("com.github.wnr-code:wnr-core:2.1.1")
 // Sekarang benar-benar mengembalikan model, bukan String
 val user: WnrResponse<User> = api.getUser(7)
 println(user.getOrNull()?.name)
+
+// Batas laju benar-benar ditegakkan (tidak lagi "lolos tanpa token")
+val limiter = TokenBucket(capacity = 5, refillPerSecond = 5.0)
+limiter.tryAcquireWaiting(count = 1, maxWaitMs = 300)
+
+// Coalescing bisa dipaksa per panggilan
+client.getCoalesced("/profile", coalesce = true)
 
 // Error 4xx tidak lagi mematikan seluruh aplikasi
 repeat(10) { api.cari("tidak-ada") }   // 404 berulang tidak membuka circuit breaker
