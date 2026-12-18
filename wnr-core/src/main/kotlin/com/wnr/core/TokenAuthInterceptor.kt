@@ -1,79 +1,70 @@
 /**
  * Nama File    : TokenAuthInterceptor.kt
- * Dibuat Pada  : 08 April 2025
+ * Versi        : v2.1.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Dibantu oleh : Intelligent AI Development
  *
  * Deskripsi    :
- * Interceptor untuk menambahkan header Authorization (Bearer Token)
- * secara otomatis ke setiap request menggunakan OkHttp.
- * Token bisa diatur atau diupdate dari luar (misal setelah login).
+ * Interceptor OkHttp untuk menambahkan header `Authorization: Bearer <token>`.
  *
- * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
- * Situs Utama  : https://wnr.app
+ * Catatan audit (2026-12):
+ * - Memakai `header()` (bukan `addHeader()`), jadi header tidak terduplikasi
+ *   ketika request melalui beberapa interceptor / di-retry.
+ * - Token dengan prefix `Bearer ` otomatis dinormalisasi.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import okhttp3.Interceptor
- import okhttp3.Response
- 
- /**
-  * Interceptor OkHttp untuk menyisipkan Authorization header (Bearer token)
-  * Token dapat diatur atau dihapus secara global lewat fungsi companion object.
-  */
- class TokenAuthInterceptor : Interceptor {
- 
-     companion object {
-         @Volatile
-         private var token: String? = null
- 
-         /**
-          * Mengatur token yang akan digunakan untuk Authorization header.
-          * Biasanya dipanggil setelah login berhasil.
-          */
-         fun setToken(newToken: String) {
-             token = newToken
-             if (WnrCoreConfig.debugMode) {
-                 Logger.log("🔑 TokenAuthInterceptor: Token updated.")
-             }
-         }
- 
-         /**
-          * Menghapus token (biasanya saat logout).
-          */
-         fun clearToken() {
-             token = null
-             if (WnrCoreConfig.debugMode) {
-                 Logger.log("🔑 TokenAuthInterceptor: Token cleared.")
-             }
-         }
- 
-         /**
-          * Mendapatkan token yang sedang digunakan untuk Authorization header.
-          * Berguna untuk verifikasi atau debug.
-          */
-         fun getToken(): String? {
-             return token
-         }
-     }
- 
-     /**
-      * Menyisipkan Authorization header jika token tersedia
-      */
-     override fun intercept(chain: Interceptor.Chain): Response {
-         val originalRequest = chain.request()
-         val requestBuilder = originalRequest.newBuilder()
- 
-         token?.let {
-             requestBuilder.addHeader("Authorization", "Bearer $it")
-             if (WnrCoreConfig.debugMode) {
-                 Logger.log("🔑 TokenAuthInterceptor: Authorization header added.")
-             }
-         }
- 
-         // Proses request dengan header yang telah dimodifikasi
-         return chain.proceed(requestBuilder.build())
-     }
- }
- 
+import okhttp3.Interceptor
+import okhttp3.Response
+
+/** Interceptor penyisip Bearer token. */
+class TokenAuthInterceptor : Interceptor {
+
+    companion object {
+        @Volatile
+        private var token: String? = null
+
+        /** Atur token (biasanya setelah login). */
+        fun setToken(newToken: String) {
+            token = newToken.trim()
+            if (WnrCoreConfig.debugMode) {
+                Logger.log("🔑 TokenAuthInterceptor: Token updated.")
+            }
+        }
+
+        /** Hapus token (logout). */
+        fun clearToken() {
+            token = null
+            if (WnrCoreConfig.debugMode) {
+                Logger.log("🔑 TokenAuthInterceptor: Token cleared.")
+            }
+        }
+
+        /** Token yang sedang aktif. */
+        fun getToken(): String? = token
+
+        internal fun authorizationValue(raw: String): String =
+            if (raw.startsWith("Bearer ", ignoreCase = true)) raw else "Bearer $raw"
+    }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+
+        val current = token
+        if (current.isNullOrBlank()) return chain.proceed(request)
+
+        val authorization = authorizationValue(current)
+        // Jangan timpa header Authorization yang sudah di-set manual oleh pemanggil.
+        if (request.header("Authorization") != null) return chain.proceed(request)
+
+        val modified = request.newBuilder()
+            .header("Authorization", authorization)
+            .build()
+
+        if (WnrCoreConfig.debugMode) {
+            Logger.log("🔑 TokenAuthInterceptor: Authorization header added.")
+        }
+
+        return chain.proceed(modified)
+    }
+}

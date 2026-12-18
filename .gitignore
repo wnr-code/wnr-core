@@ -67,3 +67,11 @@ local.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# =========================================
+# ✅ Output tools wnr-core
+# =========================================
+output-model/
+ai-enhanced-doc.md
+wnroke_validation_log.txt
+fingerprint_db.txt

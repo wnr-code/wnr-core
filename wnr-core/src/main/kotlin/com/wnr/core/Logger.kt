@@ -1,136 +1,132 @@
 /**
  * Nama File    : Logger.kt
- * Versi        : v2.0.0-InfinityDebug
- * Dibuat Pada  : 08 April 2025
+ * Versi        : v2.1.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
  * Logger global untuk seluruh proses HTTP (request, response, error).
- * Mendukung:
- * - JSON pretty print
- * - Header detail
- * - Fingerprint injection
- * - Durasi request
- * - Penyimpanan log ke file
  *
- * 📦 Didesain untuk integrasi dengan:
- * - CircuitBreaker
- * - RetryManager
- * - Fingerprint Tracker
- *
- * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
- * Situs Utama  : https://wnr.app
+ * Catatan audit (2026-12):
+ * - SEBELUMNYA file ini mengimpor `android.util.Log` + `org.json`, sehingga library
+ *   tidak bisa dipakai/di-unit-test di JVM murni. Sekarang 100% tanpa dependensi Android.
+ * - Nilai header sensitif (Authorization/Cookie/Token) otomatis diredaksi.
+ * - Output bisa diarahkan ke Logcat lewat `Logger.setSink { ... }`.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import android.util.Log
- import okhttp3.Request
- import okhttp3.Response
- import org.json.JSONArray
- import org.json.JSONObject
- import java.io.File
- import java.text.SimpleDateFormat
- import java.util.*
- 
- object Logger {
- 
-     private const val TAG = "WNR-LOG"
- 
-     /**
-      * Log request HTTP ke konsol dan file jika aktif
-      */
-     fun logRequest(request: Request) {
-         if (!WnrCoreConfig.enableLogging || WnrCoreConfig.silentMode) return
- 
-         val log = buildString {
-             appendLine("➡️ REQUEST: ${request.method} ${request.url}")
-             request.headers.forEach { appendLine("🔸 Header: ${it.first}: ${it.second}") }
- 
-             if (WnrCoreConfig.enableRequestFingerprint) {
-                 appendLine("🧬 Fingerprint: ${RequestFingerprint.from(request)}")
-             }
-         }
- 
-         logToConsoleAndFile(log)
-     }
- 
-     /**
-      * Log response HTTP ke konsol dan file
-      */
-     fun logResponse(response: Response, body: String, startTime: Long = 0L) {
-         if (!WnrCoreConfig.enableLogging || WnrCoreConfig.silentMode) return
- 
-         val log = buildString {
-             appendLine("⬅️ RESPONSE: ${response.code} ${response.message}")
-             if (startTime > 0L) {
-                 val duration = System.currentTimeMillis() - startTime
-                 appendLine("⏱️ Duration: ${duration}ms")
-             }
- 
-             appendLine("📦 Body:").appendLine(prettyJson(body))
-         }
- 
-         logToConsoleAndFile(log)
-     }
- 
-     /**
-      * Log bebas dari internal tool lain
-      */
-     fun log(message: String) {
-         if (!WnrCoreConfig.enableLogging || WnrCoreConfig.silentMode) return
-         logToConsoleAndFile("📘 INFO: $message")
-     }
- 
-     /**
-      * Log error khusus (bisa digunakan global)
-      */
-     fun error(message: String) {
-         if (!WnrCoreConfig.silentMode) {
-             Log.e(TAG, "❌ ERROR: $message")
-         }
-         if (WnrCoreConfig.enableLogToFile) {
-             saveLogToFile("❌ ERROR: $message")
-         }
-     }
- 
-     /**
-      * Format JSON agar lebih rapi
-      */
-     private fun prettyJson(json: String): String {
-         return try {
-             val trimmed = json.trim()
-             if (trimmed.startsWith("{")) JSONObject(trimmed).toString(4)
-             else if (trimmed.startsWith("[")) JSONArray(trimmed).toString(4)
-             else json
-         } catch (_: Exception) {
-             json
-         }
-     }
- 
-     /**
-      * Tulis ke Logcat dan file jika diaktifkan
-      */
-     private fun logToConsoleAndFile(log: String) {
-         Log.d(TAG, log)
-         if (WnrCoreConfig.enableLogToFile) {
-             saveLogToFile(log)
-         }
-     }
- 
-     /**
-      * Simpan ke file log (lokasi dari WnrCoreConfig atau default)
-      */
-     private fun saveLogToFile(content: String) {
-         try {
-             val filePath = WnrCoreConfig.logFilePath
-                 ?: "${System.getProperty("user.home")}/wnr_debug_log.txt"
-             val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-             File(filePath).appendText("[$timestamp]\n$content\n\n")
-         } catch (e: Exception) {
-             Log.e(TAG, "💥 Gagal menyimpan log ke file: ${e.localizedMessage}")
-         }
-     }
- }
- 
+import okhttp3.Request
+import okhttp3.Response
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object Logger {
+
+    private const val TAG = "WNR-LOG"
+
+    private val SENSITIVE_HEADERS = setOf(
+        "authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key", "token"
+    )
+
+    /** Sink log. Default: stdout. Di Android bisa diganti ke Logcat. */
+    private var sink: (level: String, message: String) -> Unit = { level, message ->
+        if (level == "E") System.err.println("[$TAG] $message") else println("[$TAG] $message")
+    }
+
+    /**
+     * Ganti tujuan output log.
+     * Contoh Android: `Logger.setSink { level, msg -> Log.println(if (level == "E") Log.ERROR else Log.DEBUG, "WNR-LOG", msg) }`
+     */
+    fun setSink(newSink: (level: String, message: String) -> Unit) {
+        sink = newSink
+    }
+
+    /** Log request HTTP ke konsol dan file jika aktif */
+    fun logRequest(request: Request) {
+        if (!isEnabled()) return
+
+        val log = buildString {
+            appendLine("➡️ REQUEST: ${request.method} ${request.url}")
+            request.headers.forEach { (name, value) ->
+                appendLine("🔸 Header: $name: ${maskIfSensitive(name, value)}")
+            }
+            if (WnrCoreConfig.enableRequestFingerprint) {
+                appendLine("🧬 Fingerprint: ${RequestFingerprint.from(request)}")
+            }
+        }
+
+        logToConsoleAndFile(log)
+    }
+
+    /** Log response HTTP + durasi */
+    fun logResponse(response: Response, body: String, startTime: Long = 0L) {
+        if (!isEnabled()) return
+
+        val log = buildString {
+            appendLine("⬅️ RESPONSE: ${response.code} ${response.message}")
+            if (startTime > 0L) {
+                appendLine("⏱️ Duration: ${System.currentTimeMillis() - startTime}ms")
+            }
+            appendLine("📦 Body:").appendLine(prettyJson(body))
+        }
+
+        logToConsoleAndFile(log)
+    }
+
+    /** Log bebas dari internal tool lain */
+    fun log(message: String) {
+        if (!isEnabled()) return
+        logToConsoleAndFile("📘 INFO: $message")
+    }
+
+    /** Log error khusus (bisa digunakan global) */
+    fun error(message: String) {
+        if (WnrCoreConfig.silentMode) return
+        sink("E", "❌ ERROR: $message")
+        if (WnrCoreConfig.enableLogToFile) {
+            saveLogToFile("❌ ERROR: $message")
+        }
+    }
+
+    /** Apakah logging aktif? */
+    fun isEnabled(): Boolean = WnrCoreConfig.enableLogging && !WnrCoreConfig.silentMode
+
+    internal fun maskIfSensitive(name: String, value: String): String {
+        if (!WnrCoreConfig.redactSensitiveHeaders) return value
+        return if (name.lowercase(Locale.ROOT) in SENSITIVE_HEADERS) "███ (redacted)" else value
+    }
+
+    /** Format JSON agar lebih rapi */
+    fun prettyJson(json: String): String {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return json
+        return try {
+            val element = com.google.gson.JsonParser.parseString(trimmed)
+            com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(element)
+        } catch (_: Exception) {
+            json
+        }
+    }
+
+    private fun logToConsoleAndFile(log: String) {
+        sink("D", log)
+        if (WnrCoreConfig.enableLogToFile) {
+            saveLogToFile(log)
+        }
+    }
+
+    /** Simpan ke file log (lokasi dari WnrCoreConfig atau default) */
+    @Synchronized
+    private fun saveLogToFile(content: String) {
+        try {
+            val filePath = WnrCoreConfig.logFilePath
+                ?: "${System.getProperty("user.home")}/wnr_debug_log.txt"
+            val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+            File(filePath).appendText("[$timestamp]\n$content\n\n")
+        } catch (e: Exception) {
+            sink("E", "💥 Gagal menyimpan log ke file: ${e.localizedMessage}")
+        }
+    }
+}

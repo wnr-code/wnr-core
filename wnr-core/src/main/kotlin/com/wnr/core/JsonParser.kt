@@ -1,131 +1,93 @@
 /**
  * Nama File    : JsonParser.kt
- * Versi        : v3.0.0-GsonSupreme-AEP
- * Dibuat Pada  : 10 April 2025
+ * Versi        : v3.1.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
  * Pengembang   : AEP
- * Engine AI    : wnr-intelli-AEP
  *
  * Deskripsi    :
- * Utilitas JSON berbasis Gson modern dan lengkap.
- * - Support full: Model, List<T>, Map<String, Any>, dynamic binding
- * - Aman digunakan di semua layer (ViewModel, API, CLI)
- * - Termasuk safe mode, throw mode, dan cross-type conversion
+ * Utilitas JSON berbasis Gson: model, List<T>, Map, validasi ringan.
  *
- * 📦 Kompatibel untuk:
- * Android Jetpack, Compose, CLI tools, plugin, hingga backend/CI pipeline.
+ * Catatan audit (2026-12), BUG yang diperbaiki:
+ * 1. `private val gson` diakses dari `public inline fun` → pelanggaran aturan
+ *    inline Kotlin (error kompilasi). Sekarang memakai `@PublishedApi internal`.
+ * 2. `isValidJson("")` dulu mengembalikan TRUE (Gson menganggap string kosong
+ *    sebagai null tanpa error). Sekarang validasi ketat: harus benar-benar JSON.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import com.google.gson.Gson
- import com.google.gson.JsonSyntaxException
- import com.google.gson.reflect.TypeToken
- 
- object JsonParser {
- 
-     private val gson = Gson()
- 
-     /**
-      * Konversi dari JSON ke model Kotlin (versi throw)
-      */
-     inline fun <reified T> fromJson(json: String): T {
-         return gson.fromJson(json, object : TypeToken<T>() {}.type)
-     }
- 
-     /**
-      * Parsing aman dari JSON ke model (null jika gagal)
-      */
-     inline fun <reified T> fromJsonSafe(json: String): T? {
-         return try {
-             fromJson<T>(json)
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             null
-         }
-     }
- 
-     /**
-      * Konversi langsung dari Map → Model
-      */
-     inline fun <reified T> fromMap(map: Map<String, Any?>): T {
-         return fromJson(toJson(map))
-     }
- 
-     /**
-      * Serialize objek Kotlin ke JSON string
-      */
-     fun toJson(data: Any?): String {
-         return try {
-             gson.toJson(data)
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             "{}"
-         }
-     }
- 
-     /**
-      * Cek validitas JSON string (tanpa throw)
-      */
-     fun isValidJson(json: String): Boolean {
-         return try {
-             gson.fromJson(json, Any::class.java)
-             true
-         } catch (_: Exception) {
-             false
-         }
-     }
- 
-     /**
-      * Validasi apakah JSON cocok untuk model T
-      */
-     inline fun <reified T> isValidModel(json: String): Boolean {
-         return fromJsonSafe<T>(json) != null
-     }
- 
-     /**
-      * Parsing JSON ke List<T>
-      */
-     inline fun <reified T> toList(json: String): List<T> {
-         return gson.fromJson(json, object : TypeToken<List<T>>() {}.type)
-     }
- 
-     /**
-      * Parsing JSON ke Map<String, Any>
-      */
-     fun toMap(json: String): Map<String, Any> {
-         return try {
-             gson.fromJson(json, object : TypeToken<Map<String, Any>>() {}.type)
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             emptyMap()
-         }
-     }
- 
-     /**
-      * Serialize ulang List<Map> menjadi List<Model>
-      */
-     inline fun <reified T> fromList(list: List<Any?>): List<T> {
-         return try {
-             toList(toJson(list))
-         } catch (e: Exception) {
-             if (WnrCoreConfig.debugMode) e.printStackTrace()
-             emptyList()
-         }
-     }
- 
-     /**
-      * Konversi Map<String, Any> ke JSON string
-      */
-     fun fromMapToJson(map: Map<String, Any>): String {
-         return toJson(map)
-     }
- 
-     /**
-      * Ubah object ke Map<String, Any> lewat serialize-then-deserialize
-      */
-     fun toMapFromModel(model: Any): Map<String, Any> {
-         return toMap(toJson(model))
-     }
- }
- 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.lang.reflect.Type
+
+object JsonParser {
+
+    @PublishedApi
+    internal val gson: Gson = Gson()
+
+    /** Konversi JSON → model (melempar exception bila gagal). */
+    inline fun <reified T> fromJson(json: String): T =
+        gson.fromJson(json, object : TypeToken<T>() {}.type)
+
+    /** Konversi JSON → model dengan [Type] hasil refleksi (dipakai internal). */
+    fun fromJson(json: String, type: Type): Any? = gson.fromJson(json, type)
+
+    /** Parsing aman; null bila gagal. */
+    inline fun <reified T> fromJsonSafe(json: String): T? = try {
+        fromJson<T>(json)
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        null
+    }
+
+    /** Map → model. */
+    inline fun <reified T> fromMap(map: Map<String, Any?>): T = fromJson(toJson(map))
+
+    /** Model → JSON string. */
+    fun toJson(data: Any?): String = try {
+        gson.toJson(data)
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        "{}"
+    }
+
+    /** Validasi JSON secara ketat (string kosong = tidak valid). */
+    fun isValidJson(json: String): Boolean {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            com.google.gson.JsonParser.parseString(trimmed)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Apakah JSON bisa dipetakan ke model T. */
+    inline fun <reified T> isValidModel(json: String): Boolean =
+        isValidJson(json) && fromJsonSafe<T>(json) != null
+
+    /** JSON array → List<T>. */
+    inline fun <reified T> toList(json: String): List<T> =
+        gson.fromJson(json, object : TypeToken<List<T>>() {}.type)
+
+    /** JSON object → Map (kosong bila gagal). */
+    fun toMap(json: String): Map<String, Any> = try {
+        gson.fromJson<Map<String, Any>>(json, object : TypeToken<Map<String, Any>>() {}.type) ?: emptyMap()
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        emptyMap()
+    }
+
+    /** List<Any?> → List<T>. */
+    inline fun <reified T> fromList(list: List<Any?>): List<T> = try {
+        toList<T>(toJson(list))
+    } catch (e: Exception) {
+        if (WnrCoreConfig.debugMode) e.printStackTrace()
+        emptyList()
+    }
+
+    fun fromMapToJson(map: Map<String, Any>): String = toJson(map)
+
+    fun toMapFromModel(model: Any): Map<String, Any> = toMap(toJson(model))
+}

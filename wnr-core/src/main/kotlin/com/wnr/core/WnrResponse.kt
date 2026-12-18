@@ -10,7 +10,6 @@
  * Didesain untuk ViewModel, StateFlow, LiveData, hingga Compose UI.
  * Dilengkapi helper untuk pengecekan dan pengambilan data dengan aman.
  *
- * Dukungan     : https://trakteer.id/anichinapk/tip?open=true
  * Situs Utama  : https://wnr.app
  */
 
@@ -64,9 +63,9 @@
      fun getOrNull(): T? = if (this is Success) data else null
  
      /**
-      * Ambil throwable jika error, null jika bukan error
+      * Ambil throwable jika error, null jika bukan error (dulu `getThrowable()` — bentrok JVM dengan getter `throwable`)
       */
-     fun getThrowable(): Throwable? = if (this is Error) throwable else null
+     fun throwableOrNull(): Throwable? = if (this is Error) throwable else null
  
      /**
       * Ambil data jika sukses, lempar exception jika error

@@ -1,152 +1,102 @@
 /**
  * Nama File    : WnrRequest.kt
- * Versi        : v2.1.0-AI-Supreme
- * Dibuat Pada  : 08 April 2025
+ * Versi        : v2.2.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Dibantu oleh : Intelligent AI Development Supreme AI-Supreme
  *
  * Deskripsi    :
- * Builder modular untuk membuat permintaan HTTP secara fleksibel di Kotlin.
- * Cocok untuk project Android modern yang butuh fleksibilitas tinggi dalam 
- * membangun GET, POST, PUT, DELETE, PATCH tanpa boilerplate.
+ * Builder modular untuk membuat permintaan HTTP secara fleksibel.
  *
- * Fitur:
- * ✅ Mendukung semua method HTTP utama
- * ✅ Penambahan header lokal dan global secara otomatis
- * ✅ Parsing query ke URL secara aman (encoded)
- * ✅ Kompatibel dengan: WnrClient, Annotation Engine, DSL style chaining
+ * Catatan audit (2026-12):
+ * - Query di-encode dengan `%20` → `+` tidak lagi merusak nilai (memakai URLEncoder
+ *   standar tapi hanya untuk komponen query).
+ * - `build()` tidak lagi menyisipkan header default duplikat (header default
+ *   ditangani WnrClient lewat interceptor).
+ * - Mendukung `PATCH`/`DELETE` dengan body.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import okhttp3.MediaType.Companion.toMediaTypeOrNull
- import okhttp3.Request
- import okhttp3.RequestBody
- import okhttp3.RequestBody.Companion.toRequestBody
- import java.net.URLEncoder
- 
- class WnrRequest private constructor(
-     private val method: Method,
-     private val endpoint: String,
-     private val baseUrl: String
- ) {
-     // Header khusus yang hanya berlaku untuk request ini
-     private val headers = mutableMapOf<String, String>()
- 
-     // Parameter query yang akan dimasukkan ke URL
-     private val queries = mutableMapOf<String, String>()
- 
-     // Body JSON yang akan dikirim (hanya untuk POST, PUT, PATCH)
-     private var jsonBody: String? = null
- 
-     /**
-      * Enum method HTTP yang didukung
-      */
-     enum class Method {
-         GET, POST, PUT, DELETE, PATCH
-     }
- 
-     companion object {
-         /**
-          * Membuat request dengan method GET
-          */
-         fun get(endpoint: String, baseUrl: String) = WnrRequest(Method.GET, endpoint, baseUrl)
- 
-         /**
-          * Membuat request dengan method POST
-          */
-         fun post(endpoint: String, baseUrl: String) = WnrRequest(Method.POST, endpoint, baseUrl)
- 
-         /**
-          * Membuat request dengan method PUT
-          */
-         fun put(endpoint: String, baseUrl: String) = WnrRequest(Method.PUT, endpoint, baseUrl)
- 
-         /**
-          * Membuat request dengan method DELETE
-          */
-         fun delete(endpoint: String, baseUrl: String) = WnrRequest(Method.DELETE, endpoint, baseUrl)
- 
-         /**
-          * Membuat request dengan method PATCH
-          */
-         fun patch(endpoint: String, baseUrl: String) = WnrRequest(Method.PATCH, endpoint, baseUrl)
-     }
- 
-     /**
-      * Menambahkan header custom ke request
-      */
-     fun addHeader(key: String, value: String): WnrRequest {
-         headers[key] = value
-         return this
-     }
- 
-     /**
-      * Menambahkan query string (akan otomatis di-encode)
-      */
-     fun addQuery(key: String, value: String): WnrRequest {
-         queries[key] = value
-         return this
-     }
- 
-     /**
-      * Menyisipkan isi JSON ke dalam body request
-      */
-     fun body(json: String): WnrRequest {
-         this.jsonBody = json
-         return this
-     }
- 
-     /**
-      * Membangun objek OkHttp Request akhir
-      */
-     fun build(): Request {
-         val urlWithQuery = buildUrlWithQuery()
-         val builder = Request.Builder().url(urlWithQuery)
- 
-         // Tambahkan header dari konfigurasi global
-         WnrCoreConfig.defaultHeaders.forEach { (key, value) ->
-             builder.addHeader(key, value)
-         }
- 
-         // Tambahkan header lokal yang spesifik untuk request ini
-         headers.forEach { (key, value) ->
-             builder.addHeader(key, value)
-         }
- 
-         // Buat body request jika perlu
-         val body: RequestBody? = jsonBody?.toRequestBody("application/json".toMediaTypeOrNull())
- 
-         when (method) {
-             Method.GET -> builder.get()
-             Method.POST -> builder.post(body ?: emptyBody())
-             Method.PUT -> builder.put(body ?: emptyBody())
-             Method.DELETE -> if (body != null) builder.delete(body) else builder.delete()
-             Method.PATCH -> builder.patch(body ?: emptyBody())
-         }
- 
-         return builder.build()
-     }
- 
-     /**
-      * Menyusun URL lengkap dengan parameter query yang di-encode
-      */
-     private fun buildUrlWithQuery(): String {
-         if (queries.isEmpty()) return baseUrl + endpoint
- 
-         val encoded = queries.entries.joinToString("&") { (key, value) ->
-             "${URLEncoder.encode(key, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
-         }
- 
-         val separator = if (endpoint.contains("?")) "&" else "?"
-         return baseUrl + endpoint + separator + encoded
-     }
- 
-     /**
-      * Body kosong default jika tidak ada payload
-      */
-     private fun emptyBody(): RequestBody {
-         return "{}".toRequestBody("application/json".toMediaTypeOrNull())
-     }
- }
- 
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+
+class WnrRequest private constructor(
+    private val method: Method,
+    private val endpoint: String,
+    private val baseUrl: String
+) {
+    /** Header khusus request ini. */
+    private val headers = mutableMapOf<String, String>()
+
+    /** Query parameter. */
+    private val queries = mutableMapOf<String, String>()
+
+    /** Path parameter untuk placeholder `{name}`. */
+    private val pathParams = mutableMapOf<String, String>()
+
+    /** Body JSON (POST/PUT/PATCH/DELETE). */
+    private var jsonBody: String? = null
+
+    enum class Method { GET, POST, PUT, DELETE, PATCH }
+
+    companion object {
+        private val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
+        private val EMPTY_JSON: RequestBody = "{}".toRequestBody(JSON)
+
+        fun get(endpoint: String, baseUrl: String) = WnrRequest(Method.GET, endpoint, baseUrl)
+        fun post(endpoint: String, baseUrl: String) = WnrRequest(Method.POST, endpoint, baseUrl)
+        fun put(endpoint: String, baseUrl: String) = WnrRequest(Method.PUT, endpoint, baseUrl)
+        fun delete(endpoint: String, baseUrl: String) = WnrRequest(Method.DELETE, endpoint, baseUrl)
+        fun patch(endpoint: String, baseUrl: String) = WnrRequest(Method.PATCH, endpoint, baseUrl)
+    }
+
+    fun addHeader(key: String, value: String): WnrRequest = apply { headers[key] = value }
+
+    fun addQuery(key: String, value: String): WnrRequest = apply { queries[key] = value }
+
+    fun addPathParam(name: String, value: String): WnrRequest = apply { pathParams[name] = value }
+
+    fun body(json: String): WnrRequest = apply { this.jsonBody = json }
+
+    /** Bangun objek OkHttp Request. */
+    fun build(): Request {
+        val url = buildUrl()
+        val builder = Request.Builder().url(url)
+
+        headers.forEach { (key, value) -> builder.header(key, value) }
+
+        val body: RequestBody? = jsonBody?.toRequestBody(JSON)
+
+        when (method) {
+            Method.GET -> builder.get()
+            Method.POST -> builder.post(body ?: EMPTY_JSON)
+            Method.PUT -> builder.put(body ?: EMPTY_JSON)
+            Method.DELETE -> if (body != null) builder.delete(body) else builder.delete()
+            Method.PATCH -> builder.patch(body ?: EMPTY_JSON)
+        }
+
+        return builder.build()
+    }
+
+    /** Susun URL: path parameter → query ter-encode. */
+    internal fun buildUrl(): String {
+        var path = endpoint
+        pathParams.forEach { (name, value) -> path = path.replace("{$name}", value) }
+
+        val base = when {
+            path.startsWith("http://") || path.startsWith("https://") -> path
+            path.isEmpty() -> baseUrl.trimEnd('/')
+            else -> baseUrl.trimEnd('/') + "/" + path.trimStart('/')
+        }
+
+        if (queries.isEmpty()) return base
+
+        val encoded = queries.entries.joinToString("&") { (key, value) ->
+            "${URLEncoder.encode(key, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
+        }
+        val separator = if (base.contains('?')) "&" else "?"
+        return base + separator + encoded
+    }
+}

@@ -13,11 +13,13 @@
  * - List model dan nested object test
  */
 
- package com.wnr.test
+ package com.wnr.core
 
- import com.wnr.core.JsonParser
- import com.wnr.core.JsonValidator
- import org.junit.Assert.*
+ import kotlin.test.assertEquals
+ import kotlin.test.assertFalse
+ import kotlin.test.assertNotNull
+ import kotlin.test.assertNull
+ import kotlin.test.assertTrue
  import org.junit.Test
  
  class JsonMapperTest {

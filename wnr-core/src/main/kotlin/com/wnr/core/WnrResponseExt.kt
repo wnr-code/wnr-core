@@ -38,7 +38,7 @@
              }
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
@@ -78,7 +78,7 @@
              }
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
@@ -97,8 +97,12 @@
              )
          }
  
-         is WnrResponse.Error -> this
+         is WnrResponse.Error -> this.asError()
          is WnrResponse.Loading -> WnrResponse.Loading
      }
  }
  
+/** Cast aman: `WnrResponse.Error` bersifat invariant, sehingga perlu cast eksplisit. */
+@PublishedApi
+@Suppress("UNCHECKED_CAST")
+internal fun <T> WnrResponse<*>.asError(): WnrResponse<T> = this as WnrResponse<T>

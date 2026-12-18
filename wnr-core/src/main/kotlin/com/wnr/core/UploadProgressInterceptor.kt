@@ -1,93 +1,97 @@
 /**
  * Nama File    : UploadProgressInterceptor.kt
- * Versi        : v2.0.0-SupremeUpload
- * Dibuat Pada  : 08 April 2025
+ * Versi        : v2.1.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Pengembang   : AEP
- * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
  * RequestBody kustom dengan pelacakan progress upload real-time.
- * Cocok untuk upload file besar dengan feedback ke UI/Logger.
  *
- * Fitur:
- * ✅ Notifikasi progress lengkap
- * ✅ Logging otomatis jika debug aktif
- * ✅ Bisa diperluas untuk fitur pause/resume (future plan)
+ * Catatan audit (2026-12):
+ * - Implementasi lama menulis langsung ke buffer internal sink tanpa `emit()`,
+ *   sehingga byte tidak benar-benar terkirim dan progres tidak akurat.
+ *   Sekarang memakai pola resmi OkHttp: baca Source → `sink.write(buffer, read)` → `flush()`.
+ * - Callback hanya dipanggil saat persentase berubah (tidak spam ribuan kali).
+ * - `onCompleted` tidak lagi dipanggil jika `writeTo` gagal.
  */
 
- package com.wnr.core
+package com.wnr.core
 
- import okhttp3.MediaType
- import okhttp3.RequestBody
- import okhttp3.MediaType.Companion.toMediaTypeOrNull
- import okio.BufferedSink
- import okio.source
- import java.io.File
- import kotlin.math.min
- 
- /**
-  * Listener untuk memantau progress upload.
-  */
- interface ProgressListener {
-     fun onProgressChanged(percentage: Int)
-     fun onCompleted(durationMs: Long = -1)
-     fun onError(exception: Exception)
- }
- 
- /**
-  * RequestBody upload file dengan pelacakan progress.
-  *
-  * @param file file yang akan diupload
-  * @param contentType tipe konten MIME (contoh: "image/png")
-  * @param listener listener untuk notifikasi progress
-  */
- class ProgressRequestBody(
-     private val file: File,
-     private val contentType: String,
-     private val listener: ProgressListener
- ) : RequestBody() {
- 
-     override fun contentType(): MediaType? = contentType.toMediaTypeOrNull()
-     override fun contentLength(): Long = file.length()
- 
-     override fun writeTo(sink: BufferedSink) {
-         val startTime = System.currentTimeMillis()
- 
-         try {
-             file.inputStream().source().use { source ->
-                 val totalBytes = contentLength()
-                 var uploadedBytes = 0L
-                 var read: Long
-                 val bufferSize = DEFAULT_BUFFER_SIZE.toLong()
- 
-                 while (source.read(sink.buffer, bufferSize).also { read = it } != -1L) {
-                     uploadedBytes += read
-                     val progress = (uploadedBytes * 100 / totalBytes).toInt().coerceIn(0, 100)
-                     listener.onProgressChanged(progress)
- 
-                     if (WnrCoreConfig.debugMode) {
-                         println("⬆️ Upload progress: $progress% (${uploadedBytes}/$totalBytes bytes)")
-                     }
- 
-                     sink.flush()
-                 }
- 
-                 val duration = System.currentTimeMillis() - startTime
-                 if (WnrCoreConfig.debugMode) {
-                     println("✅ Upload selesai: ${file.name} (${totalBytes} bytes) dalam ${duration}ms")
-                 }
- 
-                 listener.onCompleted(duration)
-             }
-         } catch (e: Exception) {
-             listener.onError(e)
-             throw e
-         }
-     }
- 
-     companion object {
-         private const val DEFAULT_BUFFER_SIZE = 4096
-     }
- }
- 
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.Buffer
+import okio.source
+import java.io.File
+
+/** Listener progress upload. */
+interface ProgressListener {
+    fun onProgressChanged(percentage: Int)
+    fun onCompleted(durationMs: Long = -1)
+    fun onError(exception: Exception)
+}
+
+/**
+ * RequestBody upload file dengan progress.
+ *
+ * @param file file yang akan diupload
+ * @param contentType tipe MIME (contoh: "image/png")
+ * @param listener listener notifikasi progress
+ */
+class ProgressRequestBody(
+    private val file: File,
+    private val contentType: String,
+    private val listener: ProgressListener
+) : RequestBody() {
+
+    override fun contentType(): MediaType? = contentType.toMediaTypeOrNull()
+
+    override fun contentLength(): Long = file.length()
+
+    override fun writeTo(sink: BufferedSink) {
+        val startTime = System.currentTimeMillis()
+        val totalBytes = contentLength()
+        var uploadedBytes = 0L
+        var lastPercent = -1
+        val buffer = Buffer()
+
+        try {
+            file.source().use { source ->
+                while (true) {
+                    val read = source.read(buffer, BUFFER_SIZE.toLong())
+                    if (read == -1L) break
+
+                    sink.write(buffer, read)
+                    sink.flush()
+
+                    uploadedBytes += read
+                    val percent = if (totalBytes > 0L) {
+                        (uploadedBytes * 100 / totalBytes).toInt().coerceIn(0, 100)
+                    } else {
+                        -1
+                    }
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        listener.onProgressChanged(percent)
+                        if (WnrCoreConfig.debugMode) {
+                            println("⬆️ Upload progress: $percent% ($uploadedBytes/$totalBytes bytes)")
+                        }
+                    }
+                }
+            }
+
+            val duration = System.currentTimeMillis() - startTime
+            listener.onCompleted(duration)
+            if (WnrCoreConfig.debugMode) {
+                println("✅ Upload selesai: ${file.name} ($totalBytes bytes) dalam ${duration}ms")
+            }
+        } catch (e: Exception) {
+            listener.onError(e)
+            throw e
+        }
+    }
+
+    private companion object {
+        const val BUFFER_SIZE = 8 * 1024
+    }
+}

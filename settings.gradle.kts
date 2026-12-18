@@ -1,7 +1,8 @@
-rootProject.name = "WnrOke"
+// Modular project: library `:wnr-core` + contoh pemakaian `:sample-app`.
+// Catatan audit: dulu `include(":app")` menunjuk folder yang tidak ada
+// (foldernya bernama `sample-app`), sehingga Gradle gagal di fase konfigurasi.
 
-include(":app")
+rootProject.name = "wnr-core"
+
 include(":wnr-core")
-
-// Map folder-nya secara eksplisit (kalau perlu)
-project(":wnr-core").projectDir = file("wnr-core")
+include(":sample-app")

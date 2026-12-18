@@ -1,143 +1,290 @@
 /**
  * Nama File    : ModelGeneratorTools.kt
- * Versi        : v2.0.0-MultiFileEngine
+ * Versi        : v3.0.0-AuditFix
  * Dibuat Oleh  : wnr-code (https://wnr.app)
- * Dibantu oleh : Intelligent AI Development Supreme AI-X
  *
  * Deskripsi    :
- * Tools untuk menghasilkan banyak file Kotlin model dari JSON string.
- * Digunakan oleh CLI tools seperti ModelGenCli.kt.
+ * Satu-satunya "mesin" generator data class Kotlin dari JSON.
+ * Dipakai oleh AutoModelGenerator, RecursiveModelGenerator, dan CLI.
  *
- * Fitur:
- * - Support JSON object & array
- * - Nested class otomatis
- * - Safe nama class & field
- * - Output dalam bentuk Map<filename, content>
+ * Catatan audit (2026-12), BUG yang diperbaiki:
+ * 1. Dulu ada TIGA implementasi generator yang hampir sama, masing-masing dengan
+ *    bug sendiri (nama property tidak camelCase, nested class bisa bentrok nama,
+ *    file ditulis ulang berkali-kali, dsb). Sekarang satu implementasi.
+ * 2. Nama yang bertabrakan otomatis diberi suffix, keyword Kotlin di-escape,
+ *    dan tipe null/array campuran ditangani dengan benar.
+ * 3. Output bisa langsung dikompilasi: ada `package` opsional dan import yang tepat.
  */
 
- package com.wnr.tools
+package com.wnr.tools
 
- import com.google.gson.*
- import java.util.Locale
- 
- object ModelGeneratorTools {
- 
-     private val createdModels = mutableSetOf<String>()
- 
-     /**
-      * Fungsi utama: mengubah JSON menjadi Map<Filename, Content>
-      */
-     fun generateModelFiles(json: String, rootName: String): Map<String, String> {
-         createdModels.clear()
-         val element = JsonParser.parseString(json)
- 
-         val result = mutableMapOf<String, String>()
- 
-         if (element.isJsonObject) {
-             val obj = element.asJsonObject
-             result.putAll(generateRecursive(obj, rootName))
-         }
- 
-         return result
-     }
- 
-     /**
-      * Fungsi rekursif: generate file model dari JsonObject
-      */
-     private fun generateRecursive(json: JsonObject, className: String): Map<String, String> {
-         if (createdModels.contains(className)) return emptyMap()
-         createdModels.add(className)
- 
-         val map = mutableMapOf<String, String>()
-         val builder = StringBuilder()
- 
-         builder.appendLine("data class $className(")
- 
-         val props = mutableListOf<String>()
- 
-         json.entrySet().forEach { (key, value) ->
-             val safeKey = sanitizeKey(key)
-             val inferred = inferType(value, key)
- 
-             props.add("    val $safeKey: $inferred")
-         }
- 
-         builder.appendLine(props.joinToString(",\n"))
-         builder.appendLine(")")
- 
-         map[className] = builder.toString()
- 
-         // Lanjutkan nested model
-         json.entrySet().forEach { (key, value) ->
-             if (value.isJsonObject) {
-                 val nestedName = key.toCamelClass()
-                 map.putAll(generateRecursive(value.asJsonObject, nestedName))
-             }
- 
-             if (value.isJsonArray) {
-                 val array = value.asJsonArray
-                 if (array.firstOrNull()?.isJsonObject == true) {
-                     val nestedName = key.toCamelClass(singular = true)
-                     map.putAll(generateRecursive(array.first().asJsonObject, nestedName))
-                 }
-             }
-         }
- 
-         return map
-     }
- 
-     /**
-      * Menebak tipe data dari JSON Element
-      */
-     private fun inferType(value: JsonElement, key: String): String {
-         return when {
-             value.isJsonPrimitive -> {
-                 val p = value.asJsonPrimitive
-                 when {
-                     p.isBoolean -> "Boolean"
-                     p.isNumber -> if (p.asString.contains(".")) "Double" else "Int"
-                     p.isString -> "String"
-                     else -> "String"
-                 }
-             }
- 
-             value.isJsonObject -> key.toCamelClass()
-             value.isJsonArray -> {
-                 val array = value.asJsonArray
-                 val first = array.firstOrNull()
-                 if (first?.isJsonObject == true) {
-                     "List<${key.toCamelClass(singular = true)}>"
-                 } else {
-                     "List<${inferType(first ?: JsonPrimitive(""), key)}>"
-                 }
-             }
- 
-             else -> "Any"
-         }
-     }
- 
-     /**
-      * Membersihkan nama properti agar valid di Kotlin
-      */
-     private fun sanitizeKey(key: String): String {
-         return key.replace(" ", "_")
-             .replace("-", "_")
-             .replace(Regex("[^A-Za-z0-9_]"), "_")
-             .let {
-                 if (it.firstOrNull()?.isDigit() == true) "_$it" else it
-             }
-     }
- 
-     /**
-      * Mengubah nama jadi CamelCase
-      */
-     private fun String.toCamelClass(singular: Boolean = false): String {
-         val parts = this.split("_", "-", " ")
-         var name = parts.joinToString("") { it.replaceFirstChar { c -> c.uppercaseChar() } }
-         if (singular && name.endsWith("s") && name.length > 1) {
-             name = name.dropLast(1)
-         }
-         return name.replaceFirstChar { it.uppercaseChar() }
-     }
- }
- 
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.util.Locale
+
+object ModelGeneratorTools {
+
+    /** Mode anotasi serialisasi pada model yang dihasilkan. */
+    enum class SerializationMode { NONE, GSON, KOTLINX }
+
+    /**
+     * @param rootName nama class root
+     * @param packageName bila diisi, file output diawali `package ...`
+     * @param serialization mode anotasi (@SerializedName / @SerialName / tanpa anotasi)
+     * @param nullableProperties beri nilai default `null` pada properti nullable
+     */
+    data class Options(
+        val rootName: String = "RootModel",
+        val packageName: String? = null,
+        val serialization: SerializationMode = SerializationMode.NONE,
+        val nullableProperties: Boolean = true,
+        val maxDepth: Int = 40
+    )
+
+    /** API lama (kompatibel): Map<namaFile, isiFile>. */
+    fun generateModelFiles(json: String, rootName: String): Map<String, String> =
+        generate(json, Options(rootName = rootName, serialization = SerializationMode.NONE))
+
+    /** API lengkap. */
+    fun generate(json: String, options: Options = Options()): Map<String, String> {
+        val root = try {
+            JsonParser.parseString(json.trim())
+        } catch (e: Exception) {
+            return mapOf(
+                "ERROR" to "// ❌ JSON tidak valid: ${e.message}\n"
+            )
+        }
+
+        val builder = ClassBuilder(options)
+
+        when {
+            root.isJsonObject -> {
+                val rootName = builder.unique(builder.className(options.rootName))
+                builder.buildClass(rootName, root.asJsonObject, 0)
+            }
+
+            root.isJsonArray -> {
+                val array = root.asJsonArray
+                val firstObject = array.firstOrNull { it.isJsonObject }
+                val rootClassName = builder.unique(builder.className(options.rootName))
+                if (firstObject != null) {
+                    val itemName = builder.unique(builder.singular(rootClassName))
+                    builder.buildClass(itemName, firstObject.asJsonObject, 1)
+                    builder.addAlias(rootClassName, "List<$itemName>")
+                } else {
+                    val elementType = builder.primitiveType(array.firstOrNull())
+                    builder.addAlias(rootClassName, "List<$elementType>")
+                }
+            }
+
+            else -> builder.addAlias(builder.unique(builder.className(options.rootName)), builder.primitiveType(root))
+        }
+
+        return builder.files
+    }
+
+    // =============================== INTERNAL ===============================
+
+    private class ClassBuilder(private val options: Options) {
+
+        /** className → isi class / typealias */
+        val files = LinkedHashMap<String, String>()
+        private val usedNames = mutableSetOf<String>()
+
+        fun className(raw: String): String = pascalCase(raw).ifBlank { "Model" }
+
+        fun singular(name: String): String {
+            if (name.length > 2 && name.endsWith("s", ignoreCase = true) &&
+                !name.endsWith("ss", ignoreCase = true)
+            ) {
+                return name.dropLast(1)
+            }
+            return name
+        }
+
+        /** Nama unik untuk class baru (hindari tabrakan). */
+        fun unique(base: String): String = uniqueName(base)
+
+        private fun uniqueName(base: String): String {
+            var candidate = base
+            var counter = 2
+            while (candidate in usedNames) {
+                candidate = "$base$counter"
+                counter++
+            }
+            usedNames.add(candidate)
+            return candidate
+        }
+
+        fun addAlias(alias: String, target: String) {
+            usedNames.add(alias)
+            files[alias] = "typealias $alias = $target\n"
+        }
+
+        /** [name] harus sudah unik (hasil [uniqueName]). */
+        fun buildClass(className: String, obj: JsonObject, depth: Int) {
+            if (className in files) return
+            usedNames.add(className)
+
+            val lines = mutableListOf<String>()
+            obj.entrySet().forEach { (key, value) ->
+                val prop = propertyName(key)
+                val type = resolveType(value, prop, depth)
+                val default = if (options.nullableProperties && type.endsWith("?")) " = null" else ""
+                val annotation = nameAnnotation(key, prop)
+                lines += "    ${annotation}val $prop: $type$default"
+            }
+
+            val body = buildString {
+                appendLine("data class $className(")
+                appendLine(lines.joinToString(",\n"))
+                appendLine(")")
+            }
+            files[className] = body
+        }
+
+        /** Anotasi nama field bila berbeda dari nama JSON asli. */
+        private fun nameAnnotation(jsonKey: String, prop: String): String {
+            val cleanProp = prop.removeSurrounding("`")
+            if (cleanProp == jsonKey) return ""
+            return when (options.serialization) {
+                SerializationMode.GSON -> "@SerializedName(\"$jsonKey\") "
+                SerializationMode.KOTLINX -> "@SerialName(\"$jsonKey\") "
+                SerializationMode.NONE -> ""
+            }
+        }
+
+        fun resolveType(value: JsonElement, hint: String, depth: Int): String {
+            if (depth > options.maxDepth) return "Map<String, Any?>"
+            if (value.isJsonNull) return "Any?"
+            if (value.isJsonPrimitive) return primitiveType(value)
+
+            if (value.isJsonObject) {
+                val nested = uniqueName(className(hint))
+                buildClass(nested, value.asJsonObject, depth + 1)
+                return nested
+            }
+
+            if (value.isJsonArray) {
+                val array = value.asJsonArray
+                val elements = array.filterNot { it.isJsonNull }
+                if (elements.isEmpty()) return "List<Any?>"
+
+                val hasNull = elements.size != array.size()
+                val first = elements.first()
+                val elementName = if (first.isJsonObject) {
+                    val nested = uniqueName(singular(className(hint)))
+                    buildClass(nested, first.asJsonObject, depth + 1)
+                    nested
+                } else if (first.isJsonArray) {
+                    resolveType(first, hint, depth + 1)
+                } else {
+                    primitiveType(first)
+                }
+
+                val nullableElement = hasNull && !elementName.endsWith("?")
+                return "List<${elementName}${if (nullableElement) "?" else ""}>"
+            }
+
+            return "Any?"
+        }
+
+        fun primitiveType(value: JsonElement?): String {
+            if (value == null || value.isJsonNull) return "Any?"
+            if (!value.isJsonPrimitive) return "Any?"
+            val p = value.asJsonPrimitive
+            return when {
+                p.isBoolean -> "Boolean"
+                p.isNumber -> {
+                    val raw = p.asString
+                    when {
+                        raw.contains('.') || raw.contains('e', true) -> "Double"
+                        raw.toLongOrNull()?.let { it > Int.MAX_VALUE || it < Int.MIN_VALUE } == true -> "Long"
+                        else -> "Int"
+                    }
+                }
+                else -> "String"
+            }
+        }
+
+        /** "user_name" → "userName"; keyword Kotlin di-escape dengan backtick. */
+        fun propertyName(raw: String): String {
+            val cleaned = raw.trim()
+                .replace(Regex("[^A-Za-z0-9_]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+
+            val safe = if (cleaned.isEmpty() || cleaned.first().isDigit()) "f_$cleaned" else cleaned
+            val camel = safe.split('_').filter { it.isNotEmpty() }
+                .joinToString("") { part ->
+                    part.replaceFirstChar { it.uppercaseChar() }
+                }
+                .replaceFirstChar { it.lowercaseChar() }
+                .ifBlank { "field" }
+
+            return if (camel in KOTLIN_KEYWORDS) "`$camel`" else camel
+        }
+
+        /** "user_name" → "UserName" */
+        fun pascalCase(raw: String): String {
+            val cleaned = raw.trim()
+                .replace(Regex("[^A-Za-z0-9_]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+            val safe = if (cleaned.isEmpty() || cleaned.first().isDigit()) "Model_$cleaned" else cleaned
+            return safe.split('_').filter { it.isNotEmpty() }
+                .joinToString("") { it.replaceFirstChar { c -> c.uppercaseChar() } }
+                .ifBlank { "Model" }
+        }
+    }
+
+    /** Kumpulan kata kunci Kotlin yang tidak boleh dipakai sebagai nama properti. */
+    private val KOTLIN_KEYWORDS = setOf(
+        "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if",
+        "in", "interface", "is", "null", "object", "package", "return", "super", "this",
+        "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while",
+        "by", "catch", "constructor", "delegate", "dynamic", "field", "file", "finally",
+        "get", "import", "init", "param", "property", "receiver", "set", "setparam",
+        "where", "it", "out"
+    )
+
+    /** Bungkus beberapa file jadi satu sumber Kotlin (dipakai AutoModelGenerator). */
+    fun renderSingleFile(
+        files: Map<String, String>,
+        options: Options
+    ): String {
+        val header = buildString {
+            appendLine("// 🧩 Generated by wnr-core ModelGeneratorTools (${java.time.LocalDate.now()})")
+            appendLine("// JSON ➜ Kotlin data class")
+            options.packageName?.let { appendLine("package $it") }
+            appendLine()
+            when (options.serialization) {
+                SerializationMode.GSON -> appendLine("import com.google.gson.annotations.SerializedName")
+                SerializationMode.KOTLINX -> {
+                    appendLine("import kotlinx.serialization.SerialName")
+                    appendLine("import kotlinx.serialization.Serializable")
+                }
+                SerializationMode.NONE -> Unit
+            }
+            appendLine()
+        }
+
+        val body = files.entries
+            .filter { it.key != "ERROR" }
+            .joinToString("\n") { (_, content) ->
+                if (options.serialization == SerializationMode.KOTLINX && content.contains("data class")) {
+                    content.replace("data class", "@Serializable\ndata class")
+                } else {
+                    content
+                }
+            }
+
+        val error = files["ERROR"]
+        return if (error != null) error else header + body
+    }
+
+    /** Sanitasi nama file agar aman di semua OS. */
+    fun sanitizeFileName(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9_.-]"), "_").lowercase(Locale.ROOT)
+}
