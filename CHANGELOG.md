@@ -8,8 +8,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ## [2.1.1] — 2026-12-18
 
-Rilis "audit kedua". **Tidak ada API baru** — 16 bug diperbaiki, masing-masing dengan
-regression test. Bukti lengkap: [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
+Rilis "audit kedua". **Tidak ada API yang dihapus** — 22 bug diperbaiki (16 dari audit utama,
+6 dari audit lanjutan konkurensi), masing-masing dengan regression test. Bukti lengkap:
+[`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
 
 ### Diperbaiki (kritis & tinggi)
 
