@@ -85,8 +85,8 @@ android {
 }
 
 dependencies {
-    implementation("com.github.wnr-code:wnr-annotations:2.3.0")
-    implementation("com.github.wnr-code:wnr-core:2.3.0")
+    implementation("com.github.wnr-code:wnr-annotations:2.3.1")
+    implementation("com.github.wnr-code:wnr-core:2.3.1")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
@@ -152,7 +152,7 @@ Sebagai dependency di proyek IDEA lain:
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.0")   // via JitPack
+    implementation("com.github.wnr-code:wnr-core:2.3.1")   // via JitPack
 }
 ```
 
@@ -164,7 +164,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.0")   // atau project(":wnr-core")
+    implementation("com.github.wnr-code:wnr-core:2.3.1")   // atau project(":wnr-core")
 }
 ```
 
@@ -216,7 +216,7 @@ gradle wrapper --gradle-version 8.11.1   # sekali di proyek Anda
 <dependency>
   <groupId>com.wnr</groupId>
   <artifactId>wnr-core</artifactId>
-  <version>2.3.0</version>
+  <version>2.3.1</version>
 </dependency>
 ```
 
@@ -229,7 +229,7 @@ gradle wrapper --gradle-version 8.11.1   # sekali di proyek Anda
 | `Unsupported class file major version 65` | Gradle berjalan di JDK lebih tua daripada target | pakai JDK 17+, atau set `wnr.jvmTarget=11` |
 | `No matching toolchains found` | `wnr.toolchainJvm` diisi tapi JDK-nya tidak terpasang | kosongkan properti itu (build pakai JDK aktif) |
 | Gradle menolak start di JDK 24+ | wrapper lama (8.11.1) | pakai wrapper 9.9.4 di repo ini |
-| `Could not find com.github.wnr-code:wnr-core:2.3.0` | JitPack belum build tag tersebut | `publishToMavenLocal()` lalu `mavenLocal()`, atau tunggu JitPack selesai build |
+| `Could not find com.github.wnr-code:wnr-core:2.3.1` | JitPack belum build tag tersebut | `publishToMavenLocal()` lalu `mavenLocal()`, atau tunggu JitPack selesai build |
 | `NoClassDefFoundError: kotlinx/coroutines/...` | dependency di-set `compileOnly` | pakai `implementation`/`api` seperti contoh |
 | `Duplicate class kotlin-stdlib` | stdlib dibundel manual | hapus `implementation(files("libs/kotlin-stdlib.jar"))` |
 | `minSdk 21` error `java.time` | desugaring belum aktif | `isCoreLibraryDesugaringEnabled = true` + `desugar_jdk_libs` |

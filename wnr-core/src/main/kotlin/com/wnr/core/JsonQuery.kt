@@ -41,7 +41,10 @@ object JsonQuery {
         if (path.isBlank()) return element
         var current: JsonElement = element
 
-        for (segment in tokenize(path)) {
+        // Audit 2.3.1 (F-03): path rusak (mis. `items[0`) dulu dipotong diam-diam lalu
+        // mengembalikan elemen induk — `exists()` jadi true dan pemanggil membaca
+        // struktur yang salah. Sekarang path tidak valid → null.
+        for (segment in (tokenizeOrNull(path) ?: return null)) {
             when {
                 segment.isIndex -> {
                     if (!current.isJsonArray) return null
@@ -93,8 +96,14 @@ object JsonQuery {
 
     internal data class Segment(val name: String = "", val index: Int = -1, val isIndex: Boolean = false)
 
-    /** Ubah "a.b[0].c" → [a][b][0][c] */
-    internal fun tokenize(path: String): List<Segment> {
+    /** Seperti [tokenize], tetapi `null` bila sintaksis path tidak valid. */
+    internal fun tokenizeOrNull(path: String): List<Segment>? {
+        val result = tokenize(path) ?: return null
+        return result
+    }
+
+    /** Ubah "a.b[0].c" → [a][b][0][c]; `null` bila tanda `[` tidak ditutup. */
+    internal fun tokenize(path: String): List<Segment>? {
         val segments = mutableListOf<Segment>()
         val buffer = StringBuilder()
 
@@ -112,7 +121,7 @@ object JsonQuery {
                 '[' -> {
                     flushName()
                     val end = path.indexOf(']', i)
-                    if (end < 0) return segments // path tidak valid → berhenti
+                    if (end < 0) return null // path tidak valid
                     val raw = path.substring(i + 1, end).trim().removeSurrounding("\"")
                     val asIndex = raw.toIntOrNull()
                     if (asIndex != null) {

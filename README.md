@@ -1,4 +1,4 @@
-# 🧠 WNR Core 2.3.0 — SDK modular Kotlin
+# 🧠 WNR Core 2.3.1 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
@@ -10,7 +10,7 @@
 [![JVM](https://img.shields.io/badge/JVM-17%E2%80%9327-blue?style=flat-square)](#-kompatibilitas)
 [![Android](https://img.shields.io/badge/Android-API%2021%2B%20(desugaring)-green?style=flat-square)](#-integrasi-ide)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-118%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
+[![Tests](https://img.shields.io/badge/tests-143%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
 
 **Repo:** <https://github.com/wnr-code/wnr-core>
 
@@ -20,7 +20,8 @@
 | [`docs/INTEGRASI-IDE.md`](docs/INTEGRASI-IDE.md) | Android Studio, IntelliJ IDEA, backend Kotlin, Maven |
 | [`docs/KOMPATIBILITAS-JDK.md`](docs/KOMPATIBILITAS-JDK.md) | **JDK 17–27**: syarat Gradle, sumber versi, troubleshooting |
 | [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
-| [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) | **audit terbaru**: upgrade dependensi + 7 defect (D-01…D-07), bukti & batasan |
+| [`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md) | **audit terbaru (2.3.1)**: 23 defect fungsional (F-01…F-27), sebelum/sesudah, bukti & batasan |
+| [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) | audit dependensi + 7 defect (D-01…D-07), bukti & batasan |
 | [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
 | [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
 | [`FEATURES.md`](FEATURES.md) | status ✅/🟡/❌ setiap fitur |
@@ -126,9 +127,9 @@ Buka dengan **Android Studio / IntelliJ IDEA** → *Open* → pilih folder root.
 
 ```kotlin
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.0")        // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.3.0") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.3.0")       // generator (build-time)
+    implementation("com.github.wnr-code:wnr-core:2.3.1")        // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:2.3.1") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:2.3.1")       // generator (build-time)
 }
 ```
 
@@ -159,6 +160,45 @@ when (val res = api.getUser(7)) {
 
 ---
 
+## 🧪 Fitur 2.3.1 — audit fungsional (setiap fitur dibuktikan bekerja)
+
+Rilis ini tidak menambah API publik baru; fokusnya **memastikan fitur yang sudah ada
+benar-benar bekerja**, lalu memperbaiki 23 perilaku yang ternyata salah. Rincian
+sebelum/sesudah + bukti: [`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md).
+
+| # | Dulu (salah) | Sekarang |
+|---|---|---|
+| F-01 | Request dibatalkan → slot coalescing gagal permanen | pembersihan `NonCancellable`, slot bebas |
+| F-02 | Mock rule `/user` cocok juga untuk `/superuser` | pencocokan pada batas segmen |
+| F-03 | `JsonQuery` path rusak mengembalikan elemen induk | mengembalikan `null` |
+| F-04 | Cache fingerprint tumbuh tanpa batas | maks 2000 entri + pemadatan file |
+| F-05 | Respons 5xx tidak dicatat → aksi bisa terkirim dua kali | dicatat (4xx tetap tidak) |
+| F-06 | Metrik mencatat 200 untuk semua status | status asli (201/204/3xx) |
+| F-07 | Log circuit breaker menembus `silentMode` | default mati + hormati `silentMode` |
+| F-08 | `CancellationException` jadi `Error(-1)` | dilempar ulang, `cancel()` berefek |
+| F-09 | `WnrResponse<Unit>` = error; body kosong = `Success(null)` | `Success(Unit)` / `Error(-2)` jelas |
+| F-13 | `List<Int>` dianggap invalid, `List<Objek>` menerima objek | validasi koleksi benar |
+| F-15 | `@Path(null)` lolos → URL berisi `{id}` | `requireNotNull` + cek placeholder |
+| F-16 | Angka > 2^31 jadi `Int`/`int32` | `Double` / `number/double` |
+| F-17 | `responseType` OpenAPI selalu kosong | terisi dari `WnrResponse<T>`/`Flow<T>` |
+| F-18 | `kotlin.collections.List` bocor ke dokumen | nama tipe bersih + `items`/`nullable` |
+| F-19 | `Retry-After` raksasa → retry instan | di-clamp `Long.MAX_VALUE` |
+| F-20 | `[1,"a"]` jadi `List<Long>` | `List<Any?>` |
+| F-21 | `Categoris`, `Addresss` | `Category`, `Address` |
+| F-22 | `MultipartBody.Part` dikirim sebagai JSON | multipart asli |
+| F-23 | `enableMetrics` tidak berpengaruh | dua saklar bekerja |
+| F-24 | `parse<Unit>()` gagal; `safeParseOr` abaikan converter | benar keduanya |
+| F-25 | `zip()` membuang `retryAfterMs` | dipertahankan |
+| F-26 | Path `WnrRequest` mentah | di-encode + error jelas |
+| F-27 | Coalescing berbagi respons antar kredensial | kunci memuat hash token/header |
+
+**Perubahan perilaku** (API tetap kompatibel, hanya memengaruhi input yang dulu salah):
+
+```kotlin
+WnrCoreConfig.enableMetrics = true        // sekarang benar-benar mengaktifkan metrik
+WnrResponse.Success("").parse<Unit>()     // Success(Unit) — dulu Error
+WnrResponse.Success("").parse<User>()     // Error(-2) "Body response kosong" — dulu Success(null)
+```
 ## ⬆️ Fitur 2.3.0 — upgrade dependensi + audit perbaikan
 
 Semua perubahan **backward-compatible**; detail & bukti: [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md).
@@ -311,6 +351,25 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 
 ## 🔁 Migrasi
 
+### 2.3.0 → 2.3.1 (audit fungsional; API sama, perilaku salah diperbaiki)
+
+Tidak ada API dihapus. Perubahan perilaku yang perlu diketahui (semua hanya pada kasus
+yang dulu **salah**):
+
+| Perubahan | Dampak | Tindakan |
+|---|---|---|
+| `enableMetrics` sekarang benar-benar mengaktifkan metrik (F-23) | metrik yang dulu kosong kini terisi | tidak ada |
+| Respons 5xx dicatat anti-duplikat (F-05) | request identik berikutnya dalam jendela duplikat diblokir | tidak ada (ini yang diinginkan) |
+| `WnrResponse<Unit>` → `Success(Unit)`, body kosong + model → `Error(-2)` (F-09/F-24) | kode yang mengandalkan `Success(null)` perlu memeriksa `Error` | tangani `Error(-2)` |
+| `CancellationException` tidak lagi jadi `Error(-1)` (F-08) | `cancel()` benar-benar membatalkan; jangan `catch (e: Exception)` di sekitar call | pakai `try/catch` spesifik |
+| Coalescing memisahkan kredensial (F-27) | dua token berbeda tidak lagi berbagi respons | tidak ada (lebih aman) |
+| `WnrRequest.buildUrl()` meng-encode path & menolak placeholder kosong (F-26) | URL dengan spasi/`/` di path parameter kini benar | isi semua `@Path` |
+| `circuitBreakerDebugLog` default `false` (F-07) | log CB tidak lagi muncul tanpa diminta | set `true` bila perlu |
+
+```kotlin
+implementation("com.github.wnr-code:wnr-core:2.3.1")
+```
+
 ### 2.2.0 → 2.3.0 (aditif; perlu tahu 3 perubahan perilaku)
 
 Tidak ada API dihapus. Yang **berubah perilaku** dan sebaiknya dicek:
@@ -351,8 +410,9 @@ gagal cepat bila `mockFallbackToNetwork = false`.
 
 ## ✅ Verifikasi & audit
 
-Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.0):
-[`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md); audit sebelumnya:
+Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.1, fungsional):
+[`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md); audit sebelumnya:
+[`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) (dependensi),
 [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md).
 
 | Pemeriksaan | Hasil |
@@ -363,7 +423,7 @@ Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.0):
 | Kompilasi test core (friend-path, seperti Gradle) | ✅ 0 error |
 | Kompilasi test tools | ✅ 0 error |
 | Kompilasi `sample-app` | ✅ 7 class, 0 error |
-| Unit test (**14 kelas**, termasuk `Audit3Test`) | ✅ **118 lulus, 0 gagal** |
+| Unit test (**16 kelas**, termasuk `Audit3Test`, `AuditFuncTest`, `AuditFuncToolsTest`) | ✅ **143 lulus, 0 gagal** |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |
@@ -373,7 +433,7 @@ Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.0):
 > mengunduh Maven Central), dan stub itu memakai parser JSON + binding refleksi sungguhan.
 > Konsekuensinya: `./gradlew build` (dependensi asli) dan `WnrClientTest` (MockWebServer asli)
 > serta kompilasi di **JDK 27** tetap perlu Anda jalankan sekali — lihat
-> [`docs/AUDIT-2.3.0.md` §7](docs/AUDIT-2.3.0.md#7-yang-tidak-dapat-diverifikasi-di-lingkungan-ini-jujur).
+> [`docs/AUDIT-FUNGSIONAL.md` §7](docs/AUDIT-FUNGSIONAL.md#7-yang-tidak-dapat-diverifikasi-di-lingkungan-ini).
 
 ---
 

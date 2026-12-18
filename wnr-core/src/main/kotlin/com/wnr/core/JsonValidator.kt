@@ -134,6 +134,7 @@ object JsonValidator {
         path: String,
         errors: MutableList<String>
     ) {
+        // `Array<T>` memakai argumen generik yang sama seperti List<T>.
         val elementType = declared.arguments.firstOrNull()?.type ?: return   // List<*> → dilewati
         val elementClass = elementType.classifier as? KClass<*> ?: return
         if (elementClass == Any::class || elementClass == Map::class ||
@@ -189,13 +190,21 @@ object JsonValidator {
         val clazz = type.classifier as? KClass<*> ?: return null
         if (type.isMarkedNullable && value.isJsonNull) return null
 
+        // Audit 2.3.1 (F-13): `Array<T>` dulu dilaporkan salah ("JSON array tidak cocok
+        // untuk Array"), sedangkan `List<T>` yang menerima object justru lolos tanpa error.
+        val isCollectionLike = clazz == List::class || clazz == Set::class ||
+            clazz == Collection::class || clazz == Iterable::class || clazz.java.isArray
+
         if (value.isJsonArray) {
-            return if (clazz == List::class || clazz == Set::class || clazz == Collection::class) null
+            return if (isCollectionLike) null
             else "❌ $path: JSON array tidak cocok untuk ${clazz.simpleName}"
         }
         if (value.isJsonObject) {
-            return if (clazz == Map::class || clazz == Any::class || (!isPrimitive(clazz))) null
-            else "❌ $path: JSON object tidak cocok untuk ${clazz.simpleName}"
+            return when {
+                isCollectionLike -> "❌ $path: harus JSON array untuk ${clazz.simpleName}"
+                clazz == Map::class || clazz == Any::class || (!isPrimitive(clazz)) -> null
+                else -> "❌ $path: JSON object tidak cocok untuk ${clazz.simpleName}"
+            }
         }
 
         val primitive = value.asJsonPrimitive

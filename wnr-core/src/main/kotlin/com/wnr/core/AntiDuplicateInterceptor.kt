@@ -60,12 +60,19 @@ class AntiDuplicateInterceptor(
 
         val response = chain.proceed(request)
 
-        // Simpan hanya jika request benar-benar sampai ke server.
-        if (response.isSuccessful) {
+        // Audit 2.3.1 (F-05): dulu fingerprint hanya disimpan untuk respons 2xx.
+        // Untuk POST non-idempoten, respons 5xx berarti server *mungkin* sudah
+        // memproses request (side effect terjadi, lalu gagal merespons) — mengirim
+        // ulang body yang sama bisa membuat data ganda. Sekarang 2xx/3xx/5xx dicatat.
+        // 4xx tidak dicatat karena request ditolak tanpa efek samping.
+        val completed = response.code !in 400..499
+        if (completed) {
             if (usePersistent) FingerprintDatabase.save(fingerprint) else RequestHistoryTracker.add(fingerprint)
             if (WnrCoreConfig.debugMode) {
-                Logger.log("✅ [PASSED] Request diteruskan: $fingerprint")
+                Logger.log("✅ [PASSED] Request diteruskan: $fingerprint (kode ${response.code})")
             }
+        } else if (WnrCoreConfig.debugMode) {
+            Logger.log("⏭️ [NOT RECORDED] Respons ${response.code} — request dianggap tidak diproses server.")
         }
 
         return response

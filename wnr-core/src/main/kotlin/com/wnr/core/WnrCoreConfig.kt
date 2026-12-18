@@ -20,7 +20,7 @@ import okhttp3.Interceptor
 object WnrCoreConfig {
 
     /** Versi library saat ini. */
-    const val VERSION: String = "2.3.0"
+    const val VERSION: String = "2.3.1"
 
     // ===================== LOGGING =====================
     /** Aktifkan log request/response. Default MATI agar token/body tidak bocor ke log produksi. */
@@ -103,8 +103,12 @@ object WnrCoreConfig {
     /** Waktu blokir aktif sebelum reset otomatis (ms) */
     var circuitBreakerResetTimeMs: Long = 60_000L
 
-    /** Log aktivitas internal circuit breaker */
-    var circuitBreakerDebugLog: Boolean = true
+    /**
+     * Log aktivitas internal circuit breaker.
+     * Audit 2.3.1 (F-07): dulu default `true` sehingga library mencetak ke stdout
+     * di produksi walaupun logging dimatikan. Sekarang default `false`.
+     */
+    var circuitBreakerDebugLog: Boolean = false
 
     // ===================== INTERCEPTOR & EXTENSIONS =====================
     /** Interceptor OkHttp global tambahan */

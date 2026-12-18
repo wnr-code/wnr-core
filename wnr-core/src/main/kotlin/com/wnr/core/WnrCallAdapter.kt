@@ -105,15 +105,27 @@ object WnrCallAdapter {
     /** Ubah hasil mentah (String) menjadi `WnrResponse<Any?>` dengan payload terparse. */
     fun toTypedResponse(result: WnrResponse<String>, payloadType: Type?): WnrResponse<Any?> {
         return when (result) {
-            is WnrResponse.Success -> {
-                if (payloadType == null || payloadType == String::class.java || payloadType == Any::class.java) {
+            is WnrResponse.Success -> when {
+                // Tanpa payload / payload mentah → kirim apa adanya.
+                payloadType == null || payloadType == String::class.java || payloadType == Any::class.java ->
                     WnrResponse.Success(result.data)
-                } else {
-                    try {
-                        WnrResponse.Success(WnrCoreConfig.converter.fromJson<Any>(result.data, payloadType))
-                    } catch (e: Exception) {
-                        WnrResponse.Error(-2, "Gagal mem-parse response ke ${readableName(payloadType)}", e)
-                    }
+
+                // Audit 2.3.1 (F-09): `WnrResponse<Unit>` (umum untuk DELETE/204 tanpa
+                // body) dulu dicoba diparse → selalu Error(-2). Sekarang dianggap sukses.
+                payloadType == Unit::class.java || payloadType == java.lang.Void::class.java ->
+                    WnrResponse.Success(Unit)
+
+                // Body kosong untuk payload non-String: jangan kembalikan `Success(null)`
+                // (melanggar tipe non-null); laporkan error yang jelas.
+                result.data.isBlank() -> WnrResponse.Error(
+                    -2,
+                    "Body response kosong, tidak bisa diparse ke ${readableName(payloadType)}"
+                )
+
+                else -> try {
+                    WnrResponse.Success(WnrCoreConfig.converter.fromJson<Any>(result.data, payloadType))
+                } catch (e: Exception) {
+                    WnrResponse.Error(-2, "Gagal mem-parse response ke ${readableName(payloadType)}", e)
                 }
             }
             is WnrResponse.Error -> WnrResponse.Error(result.code, result.message, result.throwable, result.retryAfterMs)
@@ -124,6 +136,10 @@ object WnrCallAdapter {
     private suspend fun runCatchingSuspend(executor: suspend () -> WnrResponse<String>): WnrResponse<String> =
         try {
             executor()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Audit 2.3.1 (F-08): pembatalan coroutine harus tetap menjadi pembatalan,
+            // bukan berubah menjadi WnrResponse.Error (structured concurrency rusak).
+            throw e
         } catch (e: Exception) {
             WnrResponse.Error(-1, e.message ?: "Terjadi kesalahan", e)
         }

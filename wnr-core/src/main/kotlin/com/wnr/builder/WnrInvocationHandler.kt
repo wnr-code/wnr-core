@@ -195,17 +195,29 @@ class WnrInvocationHandler(
         }
 
         if (mockBody != null) {
-            val parsed = runCatching {
-                if (payloadType == null || payloadType == String::class.java) mockBody
-                else WnrCoreConfig.converter.fromJson<Any>(mockBody, payloadType)
-            }.getOrElse { mockBody }
-            return WnrResponse.Success(parsed)
+            if (payloadType == null || payloadType == String::class.java || payloadType == Any::class.java) {
+                return WnrResponse.Success(mockBody)
+            }
+            return try {
+                WnrResponse.Success(WnrCoreConfig.converter.fromJson<Any>(mockBody, payloadType))
+            } catch (e: Exception) {
+                // Audit 2.3.1: dulu payload mentah dikembalikan sebagai Success(String)
+                // → ClassCastException di pemanggil. Sekarang error yang jelas.
+                WnrResponse.Error(-2, "Gagal mem-parse mock ke ${WnrCallAdapter.readableName(payloadType)}", e)
+            }
         }
         val result = client.execute(request, retryManager)
         return WnrCallAdapter.toTypedResponse(result, payloadType)
     }
 
     // ============================ REQUEST BUILDER ============================
+
+    /**
+     * Seam uji (internal, bukan API publik): bangun `Request` tanpa mengirim.
+     * Dipakai test audit untuk membuktikan bentuk body yang benar-benar terkirim.
+     */
+    internal fun requestFor(function: KFunction<*>, args: List<Any?>): Request =
+        buildRequest(HttpSpec.resolve(function), function, args)
 
     private fun buildRequest(spec: HttpSpec, function: KFunction<*>, args: List<Any?>): Request {
         val isMultipart = function.findAnnotation<Multipart>() != null
@@ -217,32 +229,55 @@ class WnrInvocationHandler(
         val pathParams = mutableListOf<Pair<String, String>>()
         val fields = mutableListOf<Pair<String, String>>()
         val parts = mutableListOf<Triple<String, String?, RequestBody>>()
+        // Audit 2.3.1 (F-22): `MultipartBody.Part` (pola Retrofit paling umum) dulu
+        // di-serialisasi menjadi JSON — bukan bagian multipart yang benar.
+        val explicitParts = mutableListOf<MultipartBody.Part>()
         var bodyJson: String? = null
 
         val valueParams = function.parameters.filter { it.kind == KParameter.Kind.VALUE }
         valueParams.forEachIndexed { index, param ->
-            val value = args.getOrNull(index) ?: return@forEachIndexed
+            val value = args.getOrNull(index)
             val key = param.name ?: "param$index"
+            // Audit 2.3.1 (F-15 lanjutan): dulu SEMUA argumen null dilewati lebih awal,
+            // sehingga @Path(null) / @Url(null) tidak pernah sampai ke validasi dan
+            // placeholder `{id}` ikut terkirim. Sekarang null hanya dilewati untuk
+            // anotasi yang memang boleh kosong (Query/Body/Field/Part ala Retrofit).
+            val wajibTerisi = param.findAnnotation<Path>() != null || param.findAnnotation<Url>() != null
+            if (value == null && !wajibTerisi) return@forEachIndexed
 
             when {
-                param.findAnnotation<Url>() != null ->
+                // Audit 2.3.1 (F-15): nilai null pada @Url/@Path dulu menghasilkan URL
+                // aneh (placeholder `{id}` ikut terkirim) dan pesan error yang membingungkan.
+                param.findAnnotation<Url>() != null -> {
+                    requireNotNull(value) {
+                        "@Url pada parameter '$key' tidak boleh null (fungsi '${function.name}')."
+                    }
                     urlOverride = value.toString()
+                }
 
                 param.findAnnotation<QueryMap>() != null ->
-                    asStringMap(value, "@QueryMap", key).forEach { (k, v) -> queries += k to v.toString() }
+                    asStringMap(value!!, "@QueryMap", key).forEach { (k, v) -> queries += k to v.toString() }
 
                 param.findAnnotation<FieldMap>() != null ->
-                    asStringMap(value, "@FieldMap", key).forEach { (k, v) -> fields += k to v.toString() }
+                    asStringMap(value!!, "@FieldMap", key).forEach { (k, v) -> fields += k to v.toString() }
 
                 param.findAnnotation<HeaderMap>() != null ->
-                    asStringMap(value, "@HeaderMap", key).forEach { (k, v) -> headers += k to v.toString() }
+                    asStringMap(value!!, "@HeaderMap", key).forEach { (k, v) -> headers += k to v.toString() }
 
                 param.findAnnotation<Query>() != null ->
                     queries += (param.findAnnotation<Query>()!!.name.ifBlank { key }) to value.toString()
 
                 // BUG 2.1.1: nilai @Path tidak di-encode (spasi/slash merusak URL)
-                param.findAnnotation<Path>() != null ->
-                    pathParams += (param.findAnnotation<Path>()!!.name.ifBlank { key }) to encode(value.toString())
+                param.findAnnotation<Path>() != null -> {
+                    requireNotNull(value) {
+                        "@Path '$key' pada '${function.name}' tidak boleh null — placeholder di URL akan tersisa."
+                    }
+                    val placeholder = param.findAnnotation<Path>()!!.name.ifBlank { key }
+                    require("{$placeholder}" in endpoint) {
+                        "Placeholder {$placeholder} tidak ada di path '${spec.path}' (fungsi '${function.name}')."
+                    }
+                    pathParams += placeholder to encode(value.toString())
+                }
 
                 param.findAnnotation<Header>() != null ->
                     headers += (param.findAnnotation<Header>()!!.name.ifBlank { key }) to value.toString()
@@ -261,8 +296,12 @@ class WnrInvocationHandler(
                     require(isMultipart) {
                         "@Part hanya boleh dipakai bersama @Multipart (fungsi '${function.name}')."
                     }
-                    val name = param.findAnnotation<Part>()!!.name.ifBlank { key }
-                    parts += toPart(name, value)
+                    if (value is MultipartBody.Part) {
+                        explicitParts += value
+                    } else {
+                        val name = param.findAnnotation<Part>()!!.name.ifBlank { key }
+                        parts += toPart(name, value!!)
+                    }
                 }
 
                 else -> throw IllegalStateException(
@@ -296,6 +335,7 @@ class WnrInvocationHandler(
         val body: RequestBody? = when {
             isMultipart -> {
                 val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                explicitParts.forEach { multipart.addPart(it) }
                 parts.forEach { (name, fileName, partBody) ->
                     multipart.addFormDataPart(name, fileName, partBody)
                 }

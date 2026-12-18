@@ -6,6 +6,75 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.3.1] — 2026-12-18
+
+Rilis **audit fungsional**: setiap fitur diuji apakah benar-benar bekerja, bukan hanya
+kompilasi. **23 defect diperbaiki**, **143 test lulus / 0 gagal** (baseline 118 tidak
+regresi). Semua perubahan **backward-compatible** — tidak ada API publik yang dihapus
+atau diubah signaturnya; yang berubah hanya perilaku pada kasus yang sebelumnya salah.
+
+Rincian lengkap + bukti + batasan: **[docs/AUDIT-FUNGSIONAL.md](docs/AUDIT-FUNGSIONAL.md)**.
+
+### Diperbaiki (audit fungsional 2.3.1)
+
+- **F-01** `RequestCoalescer` membocorkan slot saat pemilik request dibatalkan → pemanggil
+  berikutnya untuk URL sama langsung menerima error. Pembersihan kini `NonCancellable`.
+- **F-02** `MockEngine` mencocokkan path dengan `endsWith` mentah: rule `/user` ikut cocok
+  dengan `/superuser`. Kini pencocokan memperhatikan batas segmen.
+- **F-03** `JsonQuery` mengembalikan **elemen induk** untuk path rusak (`items[0`).
+  Sekarang `null` (tidak ditemukan).
+- **F-04** `FingerprintDatabase` tumbuh tanpa batas dan melaporkan entri kedaluwarsa
+  sebagai ada. Kini `MAX_ENTRIES = 2000`, pemangkasan di `exists/save/size`, dan file
+  dipadatkan (`compactFileLocked`).
+- **F-05** `AntiDuplicateInterceptor` tidak mencatat respons 5xx — aksi yang sudah diproses
+  server bisa terkirim dua kali. Kini dicatat bila `code !in 400..499`.
+- **F-06** Metrik mencatat **200 untuk semua** status. `executeRaw` kini memakai
+  `Attempt(response, status)` sehingga 201/204/3xx tercatat apa adanya.
+- **F-07** `circuitBreakerDebugLog` default `false` dan `log()` menghormati `silentMode`.
+- **F-08** `CancellationException` ditelan menjadi `Error(-1)` (di `WnrClient`,
+  `WnrCallAdapter`, `Downloader`) sehingga `cancel()` tidak berefek. Kini selalu dilempar ulang.
+- **F-09** `WnrResponse<Unit>` pada body kosong = Error; body kosong + model = `Success(null)`.
+  Kini `Unit`/`Void` → `Success(Unit)`, dan body kosong + model → `Error(-2)`.
+- **F-13** `JsonValidator` salah menilai tipe koleksi: `List<Int>`/array primitif dilaporkan
+  invalid; `List<Objek>` yang menerima objek tunggal malah valid.
+- **F-15** `@Path`/`@Url` bernilai `null` tidak pernah divalidasi (argumen null dilewati
+  lebih awal) sehingga `{id}` ikut terkirim. Kini `requireNotNull` + cek placeholder.
+- **F-16** Angka di luar rentang `Long` dipetakan `Int`/`int32` di generator & schema.
+  Kini `Double` / `number/double`.
+- **F-17** `OpenApiGenerator` selalu menulis `responseType` kosong. Kini `payloadTypeOf()`
+  membuka `WnrResponse<T>` / `Flow<…>`.
+- **F-18** Nama tipe bocor ke dokumentasi (`kotlin.collections.List`) dan schema array tanpa
+  `items`. Kini `typeName()` rekursif + `schemaForTypeName()` (`items`, `nullable`).
+- **F-19** `Retry-After` raksasa membuat `now + delay` overflow → retry instan. Kini
+  di-clamp ke `Long.MAX_VALUE`.
+- **F-20** Array campuran (`[1,"a"]`) menjadi `List<Long>`. Kini tipe per elemen; campuran
+  primitif → `List<Any?>`.
+- **F-21** Pluralisasi nama kelas menghasilkan `Categoris`/`Addresss`. Kini aturan
+  `ies→y`, `…ses→-es`, dan `…us`/`…ss` dipertahankan.
+- **F-22** Parameter `MultipartBody.Part` diserialisasi menjadi JSON. Kini menjadi bagian
+  multipart asli (`explicitParts` → `addPart`).
+- **F-23** `WnrCoreConfig.enableMetrics = true` tidak mengaktifkan metrik karena ada saklar
+  kedua (`WnrMetrics.enabled`). Kini salah satu menyala = aktif.
+- **F-24** `parse<Unit>()` gagal pada body kosong; `safeParseOr` mengabaikan converter
+  kustom. Kini `Unit` → `Success(Unit)`, body kosong + model → `Error(-2)` dengan pesan
+  jelas, dan `safeParseOr` memakai `WnrCoreConfig.converter`.
+- **F-25** `WnrResponse.zip` menghilangkan `retryAfterMs`. Kini dipertahankan.
+- **F-26** `WnrRequest` menempel nilai path mentah (spasi/`/` merusak URL) dan tidak
+  melaporkan placeholder kosong. Kini di-encode per komponen + `IllegalArgumentException`.
+- **F-27** `getCoalesced` memakai kunci `"GET $url"` saja → dua kredensial berbeda bisa
+  berbagi satu respons. Kunci kini memuat hash token + header default.
+
+### Ditambahkan (aditif, untuk kebutuhan audit)
+
+- `WnrMetrics` menghormati `WnrCoreConfig.enableMetrics` (lihat F-23).
+- `FingerprintDatabase.size(now: Long = System.currentTimeMillis())` — parameter opsional
+  agar perilaku pemangkasan dapat diuji.
+- `AuditFuncTest` (19 test) + `AuditFuncToolsTest` (6 test) sebagai jaring pengaman tetap.
+- `WnrInvocationHandler.requestFor(function, args)` — **internal**, seam untuk test bentuk
+  request (bukan API publik).
+
+---
+
 ## [2.3.0] — 2026-12-18
 
 Rilis **upgrade dependensi + audit perbaikan**. Semua perubahan **backward-compatible**:

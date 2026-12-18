@@ -120,8 +120,10 @@ sealed class WnrResponse<out T> {
     /** Gabungkan dua hasil; sukses hanya jika keduanya sukses. */
     fun <R> zip(other: WnrResponse<R>): WnrResponse<Pair<T, R>> = when {
         this is Success && other is Success -> Success(data to other.data)
-        this is Error -> Error(code, message, throwable)
-        other is Error -> Error(other.code, other.message, other.throwable)
+        // Audit 2.3.1 (F-25): `retryAfterMs` dulu hilang saat digabung.
+        this is Error && other is Error -> Error(code, message, throwable, retryAfterMs ?: other.retryAfterMs)
+        this is Error -> Error(code, message, throwable, retryAfterMs)
+        other is Error -> Error(other.code, other.message, other.throwable, other.retryAfterMs)
         else -> Loading
     }
 }

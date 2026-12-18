@@ -144,7 +144,10 @@ class RetryManager(
             if (raw.isEmpty()) return null
 
             raw.toLongOrNull()?.let { seconds ->
-                return (seconds.coerceAtLeast(0L)) * 1000L
+                val clamped = seconds.coerceAtLeast(0L)
+                // Audit 2.3.1 (F-19): `detik * 1000` bisa overflow (mis. header
+                // "9223372036854775807") dan menghasilkan nilai negatif → retry tanpa jeda.
+                return if (clamped > Long.MAX_VALUE / 1000L) Long.MAX_VALUE else clamped * 1000L
             }
 
             return try {

@@ -204,12 +204,22 @@ object JsonSchemaExporter {
             primitive.isBoolean -> JsonObject().apply { addProperty("type", "boolean") }
             primitive.isNumber -> JsonObject().apply {
                 val raw = primitive.asString
-                if (raw.contains('.') || raw.contains('e', true)) {
-                    addProperty("type", "number")
-                    addProperty("format", "double")
-                } else {
-                    addProperty("type", "integer")
-                    addProperty("format", if ((raw.toLongOrNull() ?: 0L) > Int.MAX_VALUE) "int64" else "int32")
+                val asLong = raw.toLongOrNull()
+                when {
+                    raw.contains('.') || raw.contains('e', true) -> {
+                        addProperty("type", "number")
+                        addProperty("format", "double")
+                    }
+                    // Audit 2.3.1 (F-16): angka di luar jangkauan Long dulu menjadi
+                    // `integer/int32` (0L) — menyesatkan. Sekarang `number/double`.
+                    asLong == null -> {
+                        addProperty("type", "number")
+                        addProperty("format", "double")
+                    }
+                    else -> {
+                        addProperty("type", "integer")
+                        addProperty("format", if (asLong > Int.MAX_VALUE || asLong < Int.MIN_VALUE) "int64" else "int32")
+                    }
                 }
             }
             else -> JsonObject().apply { addProperty("type", "string") }

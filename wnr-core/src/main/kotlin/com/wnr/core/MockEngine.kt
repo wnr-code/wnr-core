@@ -91,13 +91,13 @@ object MockEngine {
         recorded.clear()
     }
 
-    /** Cari rule yang cocok (path dicocokkan sebagai akhiran, query diabaikan). */
+    /** Cari rule yang cocok (path dicocokkan sebagai akhiran **utuh segmen**, query diabaikan). */
     fun match(method: String, url: String): MockRule? = synchronized(lock) {
         val pathOnly = url.substringBefore('?')
         val found = rules.firstOrNull { rule ->
             rule.isAvailable() &&
                 (rule.method == null || rule.method.equals(method, ignoreCase = true)) &&
-                (pathOnly == rule.path || pathOnly.endsWith(rule.path))
+                matchesPath(pathOnly, rule.path)
         }
         found?.consume()
         found
@@ -112,6 +112,23 @@ object MockEngine {
         if (rule.delayMs > 0) Thread.sleep(rule.delayMs)
         record(request)
         return rule.status to rule.body
+    }
+
+    /**
+     * Audit 2.3.1 (F-02): dulu hanya `endsWith(rule.path)`, sehingga rule `"/user"`
+     * juga cocok untuk `"/superuser"` dan rule `"users"` cocok untuk `"/notusers"`.
+     * Sekarang akhiran harus berada di batas segmen path.
+     */
+    internal fun matchesPath(pathOnly: String, rulePath: String): Boolean {
+        if (pathOnly == rulePath) return true
+        if (rulePath.isEmpty() || !pathOnly.endsWith(rulePath)) return false
+        val boundary = pathOnly.length - rulePath.length
+        if (boundary <= 0) return false
+        // Rule yang diawali '/' sudah membawa pemisah segmen sendiri
+        // (`/api/user` cocok dengan rule `/user`). Rule tanpa '/' (mis. `users`)
+        // hanya cocok bila didahului '/' — bukan potongan kata (`/notusers`).
+        if (rulePath.startsWith("/")) return true
+        return pathOnly[boundary - 1] == '/'
     }
 
     /** Body mock untuk [path] tertentu (dipakai proxy `@Mockable`). */

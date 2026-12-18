@@ -1,10 +1,18 @@
-# 📘 Panduan Lengkap WNR Core 2.3.0
+# 📘 Panduan Lengkap WNR Core 2.3.1
 
 > Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
 > ditulis untuk pengembang yang baru pertama kali melihat library ini.
 
 > Riwayat fitur per versi + contoh pemakaian: [`VERSI-FITUR.md`](VERSI-FITUR.md)
-> Audit rilis ini: [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md)
+> Audit rilis ini: [`AUDIT-FUNGSIONAL.md`](AUDIT-FUNGSIONAL.md) (23 defect fungsional),
+> audit sebelumnya: [`AUDIT-2.3.0.md`](AUDIT-2.3.0.md), [`AUDIT-2.1.1.md`](AUDIT-2.1.1.md).
+
+> **Catatan 2.3.1 (perilaku yang kini benar).** `enableMetrics = true` cukup satu saklar;
+> `WnrResponse<Unit>` pada body kosong = `Success(Unit)` sedangkan tipe model = `Error(-2)`;
+> `CancellationException` tidak lagi berubah menjadi `Error`; `getCoalesced` tidak berbagi
+> respons antar kredensial; `@Path`/`@Url` yang kosong ditolak dengan
+> `IllegalArgumentException`; `WnrRequest` meng-encode nilai path. Semua hanya memengaruhi
+> pemakaian yang sebelumnya **salah** — kode normal tidak perlu diubah.
 
 Daftar isi:
 
@@ -476,6 +484,10 @@ client.getCoalesced("/profile", coalesce = true)    // paksa gabung
 client.getCoalesced("/profile", coalesce = false)   // paksa request sendiri
 ```
 
+Sejak **2.3.1** kunci penggabungan menyertakan kredensial (hash token `TokenAuthInterceptor`
++ header default), sehingga dua pengguna dengan token berbeda **tidak** berbagi satu respons
+(F-27).
+
 **Perilaku yang sudah diperbaiki (audit lanjutan 2.1.1):**
 
 | Sebelum | Sesudah |
@@ -767,7 +779,7 @@ Untuk integrasi jaringan nyata (server lokal), gunakan MockWebServer seperti pad
 ### Metrik
 
 ```kotlin
-WnrCoreConfig.enableMetrics = true      // atau WnrMetrics.enabled = true
+WnrCoreConfig.enableMetrics = true      // cukup ini sejak 2.3.1 (WnrMetrics.enabled juga masih sah)
 
 // ... aplikasi berjalan ...
 
@@ -811,7 +823,7 @@ Default sink menulis ke stdout. Contoh output:
 
 | Properti | Default | Arti |
 |---|---|---|
-| `VERSION` | `"2.3.0"` | versi library (read-only) |
+| `VERSION` | `"2.3.1"` | versi library (read-only) |
 | `enableLogging` | `false` | log semua request/response |
 | `debugMode` | `false` | log tambahan (rate limit, dsb.) |
 | `maxRetryCount` | `3` | retry default |
@@ -820,7 +832,7 @@ Default sink menulis ke stdout. Contoh output:
 | `downloadTimeoutSeconds` | `60` | timeout baca body; perubahan langsung dipakai (client dibangun ulang otomatis sejak 2.3.0) |
 | `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
 | `defaultHeaders` | `{}` | header untuk semua request |
-| `userAgent` | `wnr-core/2.3.0` | User-Agent default |
+| `userAgent` | `wnr-core/2.3.1` | User-Agent default |
 | `converter` | `GsonConverter` | SPI parsing JSON ⇄ objek |
 | `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
 | `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |
