@@ -1,9 +1,9 @@
 # =====================================================================
 # Publish — terbitkan artefak ke GitHub Packages
 #
-# Dipicu saat TAG di-push (paling cepat, publish langsung jalan), saat GitHub
-# Release dipublikasikan, saat workflow Release selesai sukses (event release
-# dari GITHUB_TOKEN tidak memicu workflow lain), atau manual (workflow_dispatch).
+# Dipicu saat TAG di-push (satu jalur utama) atau manual (workflow_dispatch).
+# Release yang dibuat release.yml memakai GITHUB_TOKEN tidak memicu workflow
+# lain, jadi pemicu `release: published` tidak diandalkan.
 # Konsumen bisa memakai:
 #   implementation("com.github.wnr-code:wnr-core:<versi>")
 # dengan repository maven.pkg.github.com (lihat docs/PUBLIKASI.md).
@@ -11,17 +11,15 @@
 name: Publish
 
 on:
-  # 1) Paling cepat: langsung saat tag di-push (tidak menunggu GitHub Release).
+  # SATU jalur utama: langsung saat tag di-push. Ini satu-satunya cara yang
+  # terbukti jalan (Release dibuat release.yml memakai GITHUB_TOKEN, dan event
+  # dari token itu tidak memicu workflow lain).
+  #
+  # Pemicu `release: published`/`workflow_run` SENGAJA tidak dipakai lagi:
+  # keduanya membuat publikasi kedua untuk versi yang sama dan Maven menolak
+  # menimpa versi yang sudah ada (409 Conflict) -> run merah tanpa manfaat.
   push:
     tags: ['v*']
-  release:
-    types: [published]
-  # Release dibuat oleh release.yml memakai GITHUB_TOKEN, dan event dari token
-  # itu TIDAK memicu workflow lain. Karena itu publikasi juga dipicu oleh
-  # selesainya workflow Release (workflow_run tetap jalan).
-  workflow_run:
-    workflows: ["Release"]
-    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -36,8 +34,6 @@ permissions:
 jobs:
   publish:
     name: Terbitkan ke GitHub Packages
-    # workflow_run juga terpicu saat Release gagal — jangan terbitkan apa pun kalau begitu
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
