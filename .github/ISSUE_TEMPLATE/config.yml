@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 Panduan pemakaian
+    url: https://github.com/wnr-code/wnr-core/blob/main/docs/PANDUAN.md
+    about: Cara pakai, cookbook, dan pola arsitektur
+  - name: 🚀 Cara instalasi
+    url: https://github.com/wnr-code/wnr-core/blob/main/docs/PUBLIKASI.md
+    about: JitPack, GitHub Packages, mavenLocal, troubleshooting
+  - name: 🔐 Laporkan kerentanan
+    url: https://github.com/wnr-code/wnr-core/security/advisories/new
+    about: Jangan buka issue publik untuk masalah keamanan

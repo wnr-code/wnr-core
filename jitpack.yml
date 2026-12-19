@@ -1,0 +1,4 @@
+# Konfigurasi JitPack — https://jitpack.io/#wnr-code/wnr-core
+# JitPack mem-build tag yang di-push; pilih JDK yang dipakai proyek ini.
+jdk:
+  - openjdk17

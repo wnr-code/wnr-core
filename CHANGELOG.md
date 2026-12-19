@@ -6,6 +6,45 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.3.2] — 2026-12-19
+
+Rilis **distribusi**: artefak kini benar-benar bisa diambil dan dipakai proyek lain,
+dengan **satu koordinat** di semua kanal. Tidak ada perubahan API; hanya `group` artefak
+yang diseragamkan (lihat *Migrasi* di README).
+
+### Diubah
+
+- **`group` proyek → `com.github.wnr-code`** (dulu `com.wnr`). Akibatnya POM yang terbit
+  tidak lagi berbeda dari koordinat di README, dan dependency antar modul
+  (`wnr-core` → `wnr-annotations`) dapat di-resolve oleh konsumen. Sebelumnya POM
+  menulis `com.wnr:wnr-annotations` yang **tidak pernah terbit** dengan group itu.
+- Versi diambil dari satu properti Gradle (`wnrVersion` di `gradle.properties`);
+  CI memeriksa kesesuaiannya dengan `WnrCoreConfig.VERSION`.
+- `LICENSE` dirapikan (tautan lama dihapus, tahun 2025–2026).
+
+### Ditambahkan
+
+- **GitHub Packages**: `publishing.repositories` + workflow
+  [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) — terbit otomatis saat
+  GitHub Release dipublikasikan (atau manual dengan dry-run).
+- **Job CI `konsumen`**: menerbitkan ke `mavenLocal`, lalu membangun proyek Gradle
+  **terpisah di luar repo** yang hanya memakai artefak terbit (`WnrClient`, `JsonQuery`,
+  anotasi, `ModelGeneratorTools`). Ini bukti nyata "bisa dipakai orang lain".
+- **`jitpack.yml`** — menetapkan `openjdk17` untuk build JitPack.
+- **`docs/PUBLIKASI.md`** — empat kanal instalasi (JitPack, GitHub Packages, mavenLocal,
+  jar), contoh Maven XML, troubleshooting, dan checklist rilis maintainer.
+- **Berkas komunitas**: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+  `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`,
+  `.github/pull_request_template.md`.
+- Metadata POM dilengkapi (`developers.name` untuk semua modul).
+
+### Catatan
+
+- Maven Central tetap **belum** (butuh signing GPG + verifikasi namespace Sonatype).
+- JitPack mem-build tag otomatis; verifikasinya di luar jangkauan sandbox CI proyek ini.
+
+---
+
 ## [2.3.1] — 2026-12-18
 
 Rilis **audit fungsional**: setiap fitur diuji apakah benar-benar bekerja, bukan hanya

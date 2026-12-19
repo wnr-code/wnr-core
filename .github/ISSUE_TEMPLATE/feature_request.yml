@@ -1,0 +1,27 @@
+name: 💡 Usulan fitur
+description: Usulkan kemampuan baru atau perbaikan desain
+title: "[fitur] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah yang ingin diselesaikan
+      placeholder: "Saat ini saya harus …. Kalau ada …, saya bisa …."
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan solusi
+      render: kotlin
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Alternatif yang sudah dicoba
+  - type: checkboxes
+    id: kompat
+    attributes:
+      label: Kompatibilitas
+      options:
+        - label: Usulan ini bisa ditambah tanpa mengubah API publik (backward-compatible)

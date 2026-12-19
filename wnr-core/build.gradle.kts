@@ -81,6 +81,23 @@ tasks.withType<Test>().configureEach {
 }
 
 publishing {
+    repositories {
+        // Terbit ke GitHub Packages bila token tersedia (workflow publish.yml).
+        // Tanpa token, `publishToMavenLocal` tetap jalan tanpa error.
+        val ghToken: String? = System.getenv("GITHUB_TOKEN")
+        val ghActor: String = System.getenv("GITHUB_ACTOR") ?: "wnr-code"
+        if (!ghToken.isNullOrBlank()) {
+            maven {
+                name = "GitHubPackages"
+                url = uri("https://maven.pkg.github.com/wnr-code/wnr-core")
+                credentials {
+                    username = ghActor
+                    password = ghToken
+                }
+            }
+        }
+    }
+
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
@@ -97,6 +114,7 @@ publishing {
                 developers {
                     developer {
                         id.set("wnr-code")
+                        name.set("wnr-code")
                         url.set("https://github.com/wnr-code")
                     }
                 }

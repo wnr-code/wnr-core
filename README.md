@@ -1,4 +1,4 @@
-# 🧠 WNR Core 2.3.1 — SDK modular Kotlin
+# 🧠 WNR Core 2.3.2 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
@@ -12,6 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-151%20lulus-brightgreen?style=flat-square)](#-verifikasi--audit)
 [![CI](https://github.com/wnr-code/wnr-core/actions/workflows/ci.yml/badge.svg)](https://github.com/wnr-code/wnr-core/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wnr-code/wnr-core?style=flat-square&label=release)](https://github.com/wnr-code/wnr-core/releases)
 
 **Repo:** <https://github.com/wnr-code/wnr-core>
 
@@ -23,7 +24,9 @@
 | [`docs/VERSI-FITUR.md`](docs/VERSI-FITUR.md) | fitur tiap versi + cara pakainya |
 | [`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md) | **audit terbaru (2.3.1)**: 26 defect fungsional (F-01…F-30), sebelum/sesudah, bukti CI & batasan |
 | [`docs/CI.md`](docs/CI.md) | **CI GitHub Actions**: matriks JDK 17–27, hasil build nyata, cara pakai |
+| [`docs/PUBLIKASI.md`](docs/PUBLIKASI.md) | **instalasi untuk pemakai** (JitPack / GitHub Packages / Maven / jar) + proses rilis |
 | [`docs/LIVE-API.md`](docs/LIVE-API.md) | **integration test ke API sungguhan** (`v1.quran.cgs.my.id`): 8 test + demo, hasil nyata |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) | cara berkontribusi · cara melaporkan kerentanan |
 | [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md) | audit dependensi + 7 defect (D-01…D-07), bukti & batasan |
 | [`docs/AUDIT-2.1.1.md`](docs/AUDIT-2.1.1.md) | audit kedua: 16 bug, perbaikan, bukti, risiko |
 | [`docs/AUDIT-2.1.0.md`](docs/AUDIT-2.1.0.md) | audit pertama (modularisasi) |
@@ -128,13 +131,34 @@ Buka dengan **Android Studio / IntelliJ IDEA** → *Open* → pilih folder root.
 
 ### Sebagai dependency
 
+Koordinatnya **sama di semua kanal**: `com.github.wnr-code:wnr-core:<versi>`.
+
 ```kotlin
+// settings.gradle.kts — JitPack, tanpa token (paling mudah)
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+
+// build.gradle.kts
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.1")        // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.3.1") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.3.1")       // generator (build-time)
+    implementation("com.github.wnr-code:wnr-core:2.3.2")          // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:2.3.2") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:2.3.2")       // generator (build-time)
 }
 ```
+
+| Kanal | Perlu token? | Catatan |
+|---|---|---|
+| **JitPack** | tidak | build dari tag, biasanya siap beberapa menit setelah rilis |
+| **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat Release dipublikasikan |
+| **mavenLocal** | tidak | `./gradlew publishToMavenLocal` untuk fork/offline |
+| **Jar langsung** | tidak | unduh dari [Releases](https://github.com/wnr-code/wnr-core/releases) |
+
+Rincian + troubleshooting (`401`, `Could not find`, desugaring Android):
+[`docs/PUBLIKASI.md`](docs/PUBLIKASI.md).
 
 ### Contoh 30 detik
 
@@ -162,6 +186,34 @@ when (val res = api.getUser(7)) {
 ```
 
 ---
+
+## 📦 Fitur 2.3.2 — siap dipakai orang lain
+
+Fokus rilis ini **distribusi**, bukan fitur baru: artefak benar-benar bisa diambil dan
+dipakai proyek lain, dengan koordinat yang sama di semua kanal.
+
+| Hal | 2.3.1 | 2.3.2 |
+|---|---|---|
+| Koordinat Maven | `com.wnr:…` (mavenLocal) vs `com.github.wnr-code:…` (JitPack) — **berbeda** | **satu**: `com.github.wnr-code:wnr-core:<versi>` |
+| Dependency antar modul di POM | `com.wnr:wnr-annotations` → tidak bisa di-resolve konsumen | ikut koordinat yang benar |
+| GitHub Packages | ❌ | ✅ terbit otomatis saat Release (`publish.yml`) |
+| Bukti artefak bisa dipakai | tidak ada | ✅ job CI **`konsumen`**: proyek Gradle terpisah memakai jar |
+| Metadata POM | sebagian | lengkap (name, description, url, license, developers, scm) |
+| `jitpack.yml` | ❌ | ✅ JDK 17 eksplisit |
+| Berkas komunitas | ❌ | ✅ `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, template issue/PR |
+| Versi ter-sinkron | manual | dicek CI (`gradle.properties` vs `WnrCoreConfig.VERSION`) |
+
+Install (JitPack, tanpa token):
+
+```kotlin
+// settings.gradle.kts
+repositories { mavenCentral(); maven("https://jitpack.io") }
+// build.gradle.kts
+dependencies { implementation("com.github.wnr-code:wnr-core:2.3.2") }
+```
+
+Kanal lain (GitHub Packages, mavenLocal, jar, Maven XML) + troubleshooting:
+[`docs/PUBLIKASI.md`](docs/PUBLIKASI.md).
 
 ## ✅ CI sungguhan (GitHub Actions) — celah verifikasi sudah ditutup
 
@@ -379,6 +431,18 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 
 ## 🔁 Migrasi
 
+### 2.3.1 → 2.3.2 (distribusi; satu perubahan koordinat)
+
+| Perubahan | Dampak | Tindakan |
+|---|---|---|
+| `group` proyek → `com.github.wnr-code` | artefak `mavenLocal` kini bernama `com.github.wnr-code:wnr-core` (dulu `com.wnr:wnr-core`) | ganti koordinat bila memakai `publishToMavenLocal` |
+| POM dependency antar modul diperbaiki | `wnr-core` versi terbit kini benar-benar bisa me-resolve `wnr-annotations` | hapus deklarasi manual `wnr-annotations` bila ada |
+| GitHub Packages aktif | bisa dipakai tanpa JitPack (butuh `read:packages`) | lihat `docs/PUBLIKASI.md` §2B |
+
+```kotlin
+implementation("com.github.wnr-code:wnr-core:2.3.2")
+```
+
 ### 2.3.0 → 2.3.1 (audit fungsional; API sama, perilaku salah diperbaiki)
 
 Tidak ada API dihapus. Perubahan perilaku yang perlu diketahui (semua hanya pada kasus
@@ -456,6 +520,7 @@ Semua angka di bawah berasal dari eksekusi nyata. Rincian audit terbaru (2.3.1, 
 | Unit test di CI (**17 kelas**, termasuk `WnrClientTest` + MockWebServer) | ✅ **151 lulus, 0 gagal** |
 | Demo `sample-app` di CI (end-to-end) | ✅ sukses |
 | **Integration test ke API sungguhan** (`v1.quran.cgs.my.id`) | ✅ **8 lulus, 0 gagal** (+ demo 5 bagian) |
+| **Konsumen**: artefak terbit dipakai proyek Gradle terpisah di luar repo | ✅ sukses (job `konsumen`) |
 | Demo `sample-app` end-to-end | ✅ exit 0, 11 bagian |
 | Sisa URL domain lama | ✅ 0 |
 | Kelas duplikat antar modul | ✅ 0 |
