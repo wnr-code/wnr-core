@@ -43,12 +43,15 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.2")
+    implementation("com.github.wnr-code:wnr-core:v2.3.2")   // versi = nama tag
 }
 ```
 
 JitPack mem-build tag yang di-push. Cek status build:
-`https://jitpack.io/com/github/wnr-code/wnr-core/2.3.2/build.log`
+`https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/build.log`
+
+> **Penting:** JitPack memakai **nama tag** sebagai versi, jadi tulis `v2.3.2`.
+> GitHub Packages memakai versi artefak (`2.3.2`). Nomor artefaknya tetap sama.
 
 ### B. GitHub Packages (butuh token `read:packages`)
 
@@ -126,11 +129,23 @@ memeriksa versi `gradle.properties` (`wnrVersion`) **sama** dengan `WnrCoreConfi
 
 ---
 
+## 3b. Status verifikasi nyata (19 Desember 2026, v2.3.2)
+
+| Kanal | Status | Bukti / cara memeriksa |
+|---|---|---|
+| GitHub Release (jar) | ✅ terbit | 7 aset: `wnr-core`, `wnr-tools`, `wnr-annotations` + sources/javadoc |
+| GitHub Packages | ✅ terbit | workflow **Publish** run `50484196043` — langkah *Terbitkan* sukses. Daftar paket: <https://github.com/wnr-code?tab=packages> (sandbox tidak punya izin `read:packages` untuk membacanya lewat API) |
+| JitPack | ⏳ menunggu build | tag `v2.3.2` sudah di-push; `jitpack.io` tidak terjangkau dari sandbox ini, jadi **belum diverifikasi** di sini. Buka <https://jitpack.io/#wnr-code/wnr-core/v2.3.2> lalu *Get it* |
+| mavenLocal | ✅ terverifikasi | job CI `konsumen` |
+| Pemakaian oleh proyek lain | ✅ terverifikasi | job CI `konsumen` (proyek Gradle terpisah di `/tmp`) |
+
+---
+
 ## 4. Troubleshooting
 
 | Gejala | Penyebab | Solusi |
 |---|---|---|
-| `Could not find com.github.wnr-code:wnr-core:2.3.2` | JitPack belum selesai build tag | tunggu, cek `build.log`; atau pakai kanal B/C |
+| `Could not find com.github.wnr-code:wnr-core:v2.3.2` | JitPack belum selesai build tag | buka jitpack.io, klik *Get it*, cek `build.log`; sementara pakai kanal B/C |
 | `401 Unauthorized` dari `maven.pkg.github.com` | token tidak punya `read:packages` | buat PAT klasik dengan scope `read:packages` |
 | `Unsupported class file major version 65` | JDK pemakai < 21 tapi artefak 21 | pakai bytecode 17 (default) atau samakan `wnr.jvmTarget` |
 | `NoSuchMethodError: okhttp3.HttpUrl.encodedPath()` | OkHttp 4 dipaksa oleh dependency lain | wnr-core 2.3.2 memakai `val encodedPath` (JVM signature sama); naikkan OkHttp ke 5.x |
@@ -158,7 +173,11 @@ git push origin main
 git tag -a v2.4.0 -m "v2.4.0 — <ringkasan>"
 git push origin v2.4.0
 
-# 5. publish.yml otomatis menerbitkan ke GitHub Packages saat Release terbit
+# 5. publish.yml otomatis menerbitkan ke GitHub Packages.
+#    Catatan: Release dibuat release.yml memakai GITHUB_TOKEN, dan event dari token
+#    itu tidak memicu workflow lain — karena itu publish.yml juga dipicu oleh
+#    workflow_run(Release). Bisa juga dijalankan manual:
+gh workflow run publish.yml --ref main
 ```
 
 Checklist tambahan sebelum tag:

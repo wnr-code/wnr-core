@@ -431,7 +431,7 @@ dipakai proyek lain tanpa membaca source repo.
 
 | Kebutuhan pemakai | Cara |
 |---|---|
-| Ambil lewat JitPack (tanpa token) | `implementation("com.github.wnr-code:wnr-core:2.3.2")` + `maven("https://jitpack.io")` |
+| Ambil lewat JitPack (tanpa token) | `implementation("com.github.wnr-code:wnr-core:v2.3.2")` + `maven("https://jitpack.io")` |
 | Ambil lewat GitHub Packages | repo `maven.pkg.github.com/wnr-code/wnr-core` + token `read:packages` |
 | Offline / fork | `./gradlew publishToMavenLocal` lalu `mavenLocal()` |
 | Tanpa Gradle | unduh `wnr-core-<versi>.jar` dari Releases |
@@ -441,7 +441,7 @@ dipakai proyek lain tanpa membaca source repo.
 repositories { mavenCentral(); maven("https://jitpack.io") }
 
 // build.gradle.kts
-dependencies { implementation("com.github.wnr-code:wnr-core:2.3.2") }
+dependencies { implementation("com.github.wnr-code:wnr-core:v2.3.2") }
 ```
 
 ```kotlin
