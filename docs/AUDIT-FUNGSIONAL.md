@@ -8,7 +8,8 @@
 - Versi yang diaudit: `2.3.0` → hasil perbaikan dirilis sebagai **`2.3.1`**
 - Tanggal: 2026-12-18
 - Cakupan: `wnr-core` (runtime + proxy anotasi) dan `wnr-tools` (generator model/OpenAPI/schema)
-- Hasil: **23 temuan diperbaiki**, **143 test lulus / 0 gagal** (baseline 118 tidak regresi)
+- Hasil: **26 temuan diperbaiki**, **151 test lulus / 0 gagal** di JDK 17/21/25/27
+  dengan **dependensi asli** (dijalankan GitHub Actions — lihat §4b)
 
 ---
 
@@ -60,6 +61,9 @@ Kejujuran soal bukti "sebelum":
 | F-25 | `WnrResponse.zip` | `retryAfterMs` hilang saat dua error digabung |
 | F-26 | `WnrRequest` | Nilai path ditempel mentah (spasi/`/` merusak URL), placeholder kosong tidak dilaporkan |
 | F-27 | `WnrClient.getCoalesced` | Kunci penggabungan hanya URL → dua pengguna dengan token berbeda bisa berbagi satu respons |
+| F-28 | `MockEngine` | `Response` dibangun tanpa `protocol` → OkHttp asli melempar `IllegalStateException` |
+| F-29 | test suite | Metode `@Test` yang mengembalikan non-`Unit` → JUnit 4 `initializationError` |
+| F-30 | `WnrClient` | `HttpUrl.encodedPath()` sudah dihapus di OkHttp 5 (level ERROR) → build gagal |
 
 Nomor F-10…F-12 dan F-14 tidak dipakai (sisa penomoran saat audit berjalan); tidak ada
 temuan yang hilang — daftar di atas adalah seluruh temuan.
@@ -273,9 +277,37 @@ header default berisi identitas pengguna, dua pemanggil berbeda bisa berbagi sat
 **Sesudah** — kunci menyertakan hash SHA-256 (16 hex) dari token + header default
 (tidak pernah menyimpan nilai mentah). Bukti: `coalescing_keyBerbedaUntukTokenBerbeda`.
 
+### F-28 — `MockEngine` membangun `Response` tanpa `protocol`
+
+**Sebelum** — `Response.Builder().request(…).code(…).body(…)` tanpa `.protocol(…)`.
+Stub sandbox tidak memeriksanya, tetapi OkHttp asli mewajibkan `protocol` dan melempar
+`IllegalStateException` saat `build()` dipanggil → interceptor mock tidak bisa dipakai.
+
+**Sesudah** — `.protocol(Protocol.HTTP_1_1)` ditambahkan.
+Bukti: build+test CI JDK 17/21/25/27 lulus dengan jar OkHttp 5.5.1 asli.
+
+### F-29 — test `@Test` non-`Unit` (hanya terdeteksi JUnit 4)
+
+**Sebelum** — `fun x() = runBlocking { … }` mengambil tipe hasil ekspresi terakhir
+(`WnrResponse`, `Int`, …). Runner buatan sendiri mengabaikan return type, tetapi JUnit 4
+menolak method non-`void` dan menggagalkan seluruh kelas dengan `initializationError`.
+
+**Sesudah** — semua test berbentuk `fun x(): Unit = runBlocking { … }` (15 deklarasi
+diperbaiki). Terbukti: `AuditFuncTest` 19 test kini berjalan di CI (sebelumnya
+`initializationError`).
+
+### F-30 — `HttpUrl.encodedPath()` dihapus di OkHttp 5
+
+**Sebelum** — `request.url.encodedPath()` dikompilasi terhadap stub (yang mendeklarasikan
+fungsi tersebut). Dengan jar OkHttp 5.5.1 asli, `encodedPath()` berstatus
+`@Deprecated(level = ERROR)` → **build gagal** (`CompilationErrorException`).
+
+**Sesudah** — `.encodedPath` (properti). Signature JVM tetap `encodedPath()`, jadi kode
+konsumen yang masih memakai OkHttp 4 saat runtime tetap aman.
+
 ---
 
-## 4. Bukti eksekusi (dijalankan nyata, 2026-12-18)
+## 4. Bukti eksekusi lokal (sandbox, 2026-12-18)
 
 Kompilasi: `kotlinc 2.5.0` (`-jvm-target 17`), stub dependensi untuk OkHttp/Gson/Okio/
 coroutines (lihat batasan §7).
@@ -302,6 +334,29 @@ coroutines (lihat batasan §7).
 
 Baseline sebelum audit fungsional: 118 lulus. Kenaikan 25 = 19 + 6 test baru, tanpa satu
 pun test lama berubah status.
+
+## 4b. Bukti eksekusi sungguhan — GitHub Actions (dependensi ASLI)
+
+Celah terbesar audit sebelumnya ("`./gradlew build` belum pernah jalan") **sudah ditutup**.
+Workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) menjalankan
+`./gradlew build` di runner GitHub dengan JDK dan dependensi asli.
+
+Hasil run `340a151` (semua hijau):
+
+| Job | Hasil |
+|---|---|
+| Build & test — **JDK 17** | ✅ sukses |
+| Build & test — **JDK 21** | ✅ sukses |
+| Build & test — **JDK 25** | ✅ sukses |
+| Build & test — **JDK 27** | ✅ sukses |
+| Demo `sample-app` end-to-end | ✅ sukses |
+
+Angka dari XML JUnit di runner: **`TEST TOTAL: 151 test, 151 lulus, 0 gagal, 0 dilewati
+(17 kelas hasil)`** — 143 test yang dijalankan di sandbox **plus** 8 test
+`WnrClientTest` berbasis **MockWebServer asli** yang sebelumnya tidak pernah dieksekusi.
+
+Tiga defect lagi (F-28, F-29, F-30) ditemukan justru **karena** build asli ini — semuanya
+tidak mungkin terlihat dengan stub.
 
 ---
 
@@ -348,23 +403,27 @@ Ini bukan regresi — sudah ada sejak 2.3.0 dan **belum** disentuh di 2.3.1:
 
 ---
 
-## 7. Yang tidak dapat diverifikasi di lingkungan ini
+## 7. Yang tidak dapat diverifikasi di **sandbox**, dan statusnya sekarang
 
-1. **`./gradlew build` tidak pernah dijalankan.** Lingkungan target memakai JDK 27, dan JDK
-   tersebut tidak tersedia untuk diunduh di sini (semua host Maven/Gradle tidak terjangkau).
-2. **Tidak ada jar dependensi asli** (OkHttp 5.5.1, Gson 2.15, coroutines 1.11, reflect):
-   Maven Central tidak dapat diakses, sehingga kompilasi & test memakai stub yang ditulis
-   manual dengan signature yang sama. Perilaku OkHttp/Gson yang sebenarnya (mis. header
-   multipart yang dihasilkan `MultipartBody`) belum pernah dieksekusi.
-3. **Tidak ada jaringan**: tidak ada request HTTP nyata ke server sungguhan.
-4. Test dijalankan lewat runner kecil (`RunTestsKt`) dengan `kotlin-test` versi stub —
-   eksekusi lewat Gradle + JUnit 4 asli belum dilakukan.
+| Keterbatasan sandbox | Status setelah CI |
+|---|---|
+| `./gradlew build` tidak bisa dijalankan (JDK 27 & Maven Central tidak terjangkau) | ✅ **ditutup** — GitHub Actions menjalankan build penuh di JDK 17/21/25/27 |
+| Tidak ada jar dependensi asli (OkHttp 5.5.1, Gson 2.15, coroutines 1.11) | ✅ **ditutup** — CI memakai jar asli; bahkan menemukan 3 defect baru (F-28…F-30) |
+| Tidak ada eksekusi JUnit 4 asli (hanya runner kecil) | ✅ **ditutup** — 151 test via Gradle+JUnit 4, 0 gagal |
+| MockWebServer tidak bisa dipakai | ✅ **ditutup** — 8 test `WnrClientTest` lulus di runner |
+| JDK 27 tidak tersedia | ✅ **ditutup** — job JDK 27 hijau |
+| Tidak ada request HTTP nyata | ✅ **ditutup** — 8 test + demo ke `v1.quran.cgs.my.id/api` ([`LIVE-API.md`](LIVE-API.md)) |
 
-Artinya: klaim di dokumen ini adalah **"lulus pada kompilasi + eksekusi logika dengan stub"**,
-bukan "lulus pada build Gradle dengan dependensi asli". Langkah verifikasi berikutnya yang
-disarankan: jalankan `./gradlew clean build` di mesin ber-JDK 27.
+Yang **masih** belum diverifikasi (jujur):
 
----
+1. ~~**Request HTTP nyata ke server eksternal**~~ — ✅ **ditutup** oleh
+   [`live-api.yml`](../.github/workflows/live-api.yml): 8 integration test + demo memanggil
+   `https://v1.quran.cgs.my.id/api` sungguhan (hasil: 8 lulus, `coalescedJoins=2`). Rincian:
+   [`LIVE-API.md`](LIVE-API.md). Yang **belum**: alur autentikasi (token/OAuth/401).
+2. **Android device/emulator** — modul ini JVM murni; perilaku di ART + desugaring belum diuji.
+3. **Upload multipart byte-per-byte dengan `MultipartBody` asli** — sudah diuji bentuk
+   request-nya (`MultipartBody`, jumlah part), belum diuji isi wire-format (boundary) lawan server.
+4. **`@Streaming` dengan file besar nyata** — jalur error sudah diuji, jalur sukses belum.
 
 ## 8. Cara menjalankan ulang test
 

@@ -63,6 +63,33 @@ Rincian lengkap + bukti + batasan: **[docs/AUDIT-FUNGSIONAL.md](docs/AUDIT-FUNGS
   melaporkan placeholder kosong. Kini di-encode per komponen + `IllegalArgumentException`.
 - **F-27** `getCoalesced` memakai kunci `"GET $url"` saja → dua kredensial berbeda bisa
   berbagi satu respons. Kunci kini memuat hash token + header default.
+- **F-28** `MockEngine.interceptor()` membangun `Response` tanpa `protocol` → OkHttp asli
+  melempar `IllegalStateException`. Kini memakai `Protocol.HTTP_1_1`.
+- **F-29** Metode `@Test` berbentuk `fun x() = runBlocking { … }` mengembalikan non-`Unit`
+  → JUnit 4 gagal dengan `initializationError`. Semua test kini `: Unit`.
+- **F-30** `HttpUrl.encodedPath()` sudah dihapus di OkHttp 5 (deprecation level ERROR) →
+  build gagal. Diganti properti `.encodedPath` (signature JVM sama).
+
+### CI (GitHub Actions)
+
+- `.github/workflows/ci.yml` — `./gradlew build` + seluruh test pada **JDK 17/21/25/27**
+  dengan dependensi **asli**, ringkasan jumlah test, unggah laporan, dan job demo
+  `sample-app` end-to-end. `max-parallel: 1` untuk menghindari HTTP 429 Maven Central.
+- `.github/workflows/release.yml` — dipicu tag `v*`: build ulang dari tag lalu lampirkan
+  jar tiap modul ke GitHub Release.
+- Hasil run nyata: **151 test, 151 lulus, 0 gagal (17 kelas)** di keempat JDK.
+
+### Integration test ke API sungguhan
+
+- **`LiveApiTest`** (8 test) memanggil `https://v1.quran.cgs.my.id/api` — GET + parsing model,
+  `JsonQuery` tanpa model, proxy `@GET/@Path`, 404 sebagai `WnrResponse.Error`, `executeStreaming`,
+  `WnrMetrics`, dan `RequestCoalescer` (`coalescedJoins=2`). Otomatis **skip** bila env
+  `WNR_LIVE_API` kosong, sehingga `./gradlew build` tetap deterministik.
+- **`sample-app` task `liveDemo`** (`QuranLiveDemo.kt`) — demo 5 bagian dengan exit code 1 bila ada
+  yang gagal.
+- **`.github/workflows/live-api.yml`** — manual / push bersyarat / mingguan, probe `curl`,
+  jalankan test + demo, laporkan hasil ke commit comment.
+- Hasil run `fffa296`: **8 test, 8 lulus, 0 gagal**; demo sukses (114 surah dalam 445 ms).
 
 ### Ditambahkan (aditif, untuk kebutuhan audit)
 

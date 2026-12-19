@@ -1,0 +1,118 @@
+# =====================================================================
+# Live API — integration test terhadap API SUNGGUHAN
+#
+# Sandbox agen tidak punya internet keluar; runner GitHub punya. Workflow ini
+# memanggil API publik (default https://v1.quran.cgs.my.id/api) memakai kode
+# wnr-core yang sebenarnya: GET, parsing model, JsonQuery, @GET/@Path,
+# status 4xx, streaming, metrik, coalescing.
+#
+# Tidak ikut `./gradlew build` biasa karena LiveApiTest otomatis SKIP bila
+# env WNR_LIVE_API kosong (build tetap deterministik tanpa internet).
+# =====================================================================
+name: Live API
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Base URL API yang diuji'
+        required: false
+        default: 'https://v1.quran.cgs.my.id/api'
+  push:
+    paths:
+      - '.github/workflows/live-api.yml'
+      - 'wnr-core/src/test/kotlin/com/wnr/core/LiveApiTest.kt'
+      - 'sample-app/src/main/kotlin/com/sample/app/QuranLiveDemo.kt'
+  schedule:
+    # setiap Senin 03:17 UTC — mendeteksi kalau API mitra berubah
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  live:
+    name: Uji nyata ke API publik
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WNR_LIVE_API: ${{ github.event.inputs.base_url || 'https://v1.quran.cgs.my.id/api' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Siapkan JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Cek jangkauan API (curl)
+        run: |
+          echo "Base: $WNR_LIVE_API"
+          curl -sS -o /tmp/probe.json -w 'HTTP %{http_code} · %{time_total}s · %{size_download} byte\n' "$WNR_LIVE_API/surah" || true
+          head -c 200 /tmp/probe.json || true
+
+      - name: Integration test (LiveApiTest)
+        id: test
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew :wnr-core:test --tests "com.wnr.core.LiveApiTest" --no-daemon --console=plain 2>&1 | tee /tmp/live-test.log
+
+      - name: Demo nyata (sample-app liveDemo)
+        id: demo
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew :sample-app:liveDemo --no-daemon --console=plain 2>&1 | tee /tmp/live-demo.log
+
+      - name: Ringkas hasil test (XML JUnit)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, pathlib
+          total = fail = skip = 0
+          for f in glob.glob('wnr-core/build/test-results/test/*LiveApiTest*.xml'):
+              r = ET.parse(f).getroot()
+              total += int(r.get('tests', 0))
+              fail += int(r.get('failures', 0)) + int(r.get('errors', 0))
+              skip += int(r.get('skipped', 0))
+          line = f'LIVE API: {total} test, {total-fail-skip} lulus, {fail} gagal, {skip} dilewati'
+          print(line)
+          open('/tmp/live-summary.txt','w').write(line)
+          PY
+
+      - name: Laporkan ke commit comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Live API — hasil integration test'
+            echo
+            echo '**Base:** `'"$WNR_LIVE_API"'`'
+            echo
+            echo '**Test:** '"$(cat /tmp/live-summary.txt 2>/dev/null || echo 'tidak ada hasil')"''
+            echo '**Test step:** ${{ steps.test.outcome }} · **Demo step:** ${{ steps.demo.outcome }}'
+            echo
+            echo '<details><summary>Demo (sample-app)</summary>'
+            echo
+            echo '```'
+            tail -60 /tmp/live-demo.log 2>/dev/null || echo '(tidak ada log demo)'
+            echo '```'
+            echo '</details>'
+            echo
+            echo '<details><summary>Test log (60 baris terakhir)</summary>'
+            echo
+            echo '```'
+            tail -60 /tmp/live-test.log 2>/dev/null || echo '(tidak ada log test)'
+            echo '```'
+            echo '</details>'
+          } > /tmp/live-report.md
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@/tmp/live-report.md --jq '.id'
+
+      - name: Gagalkan job bila test atau demo gagal
+        if: steps.test.outcome == 'failure' || steps.demo.outcome == 'failure'
+        run: exit 1

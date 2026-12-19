@@ -346,7 +346,7 @@ class WnrInvocationHandler(
                 fields.forEach { (name, value) -> form.add(name, value) }
                 form.build()
             }
-            bodyJson != null -> bodyJson!!.toRequestBody(JSON)
+            bodyJson != null -> bodyJson.toRequestBody(JSON)
             spec.method in METHODS_REQUIRING_BODY -> "{}".toRequestBody(JSON)
             else -> null
         }

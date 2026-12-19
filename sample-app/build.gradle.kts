@@ -47,3 +47,13 @@ kotlin {
 tasks.withType<JavaCompile>().configureEach {
     options.release.set(wnrJvmTarget)
 }
+
+// ===== Demo API sungguhan (butuh internet) =====
+// ./gradlew :sample-app:liveDemo
+tasks.register<JavaExec>("liveDemo") {
+    group = "application"
+    description = "Demo nyata memakai API publik https://v1.quran.cgs.my.id/api"
+    classpath = sourceSets["main"].runtimeClasspath
+    // `fun main` top-level di QuranLiveDemo.kt menghasilkan kelas QuranLiveDemoKt
+    mainClass.set("com.sample.app.QuranLiveDemoKt")
+}

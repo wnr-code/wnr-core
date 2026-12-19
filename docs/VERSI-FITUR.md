@@ -22,7 +22,7 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 2.1.1 | Audit bugfix (payload type suspend, breaker, encoding, konkurensi) | 0 (22 perbaikan) | 94 |
 | 2.2.0 | Kompatibilitas toolchain: JDK 17–27, Gradle 9.9.4, Kotlin 2.5.0 | 0 (toolchain) | kompilasi ulang ✅ |
 | 2.3.0 | Upgrade dependensi (OkHttp 5, Gson 2.15, coroutines 1.11) + 7 perbaikan audit | 5 API aditif | 118 |
-| 2.3.1 | Audit fungsional: 23 perilaku salah diperbaiki (F-01…F-27) | 2 API aditif | 143 |
+| 2.3.1 | Audit fungsional (F-01…F-30) + CI GitHub Actions JDK 17–27 | 2 API aditif | 143 lokal / **151 CI** |
 
 ---
 

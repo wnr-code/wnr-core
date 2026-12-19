@@ -11,6 +11,7 @@ package com.wnr.core
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -58,7 +59,7 @@ class V21FeaturesTest {
     // ==================== 2. RETRY MENGHORMATI Retry-After ====================
 
     @Test
-    fun retryManager_memakaiSaranServerBilaAda() = runBlocking {
+    fun retryManager_memakaiSaranServerBilaAda(): Unit = runBlocking {
         var attempts = 0
         val manager = RetryManager(maxRetry = 3, initialDelay = 5_000, backoffMultiplier = 2.0)
 
@@ -76,7 +77,7 @@ class V21FeaturesTest {
     }
 
     @Test
-    fun retryManager_tanpaSaranServerTetapMemakaiBackoff() = runBlocking {
+    fun retryManager_tanpaSaranServerTetapMemakaiBackoff(): Unit = runBlocking {
         var attempts = 0
         val manager = RetryManager(maxRetry = 2, initialDelay = 10, backoffMultiplier = 1.0)
 
@@ -145,6 +146,7 @@ class V21FeaturesTest {
         val request = Request.Builder().url("https://example.com/file.ndjson").get().build()
         val response = Response.Builder()
             .request(request)
+            .protocol(Protocol.HTTP_1_1)
             .code(200)
             .message("OK")
             .header("ETag", "\"abc\"")
@@ -161,12 +163,14 @@ class V21FeaturesTest {
     }
 
     @Test
-    fun executeStreaming_mengubahKegagalanJaringanMenjadiError() = runBlocking {
-        val client = WnrClient.Builder().baseUrl("https://example.com").build()
+    fun executeStreaming_mengubahKegagalanJaringanMenjadiError(): Unit = runBlocking {
+        // Port 1 di localhost selalu menolak koneksi → kegagalan jaringan deterministik,
+        // tidak bergantung pada ada/tidaknya internet di mesin yang menjalankan test.
+        val client = WnrClient.Builder().baseUrl("http://127.0.0.1:1").build()
         try {
-            val request = Request.Builder().url("https://example.com/besar.bin").get().build()
+            val request = Request.Builder().url("http://127.0.0.1:1/besar.bin").get().build()
             val hasil = client.executeStreaming(request)
-            // Stub OkHttp tidak bisa melakukan koneksi nyata → harus jadi Error, bukan exception.
+            // Kegagalan koneksi harus menjadi WnrResponse.Error, bukan exception yang lolos.
             assertTrue(hasil is WnrResponse.Error)
             assertTrue((hasil as WnrResponse.Error).code == -1)
         } finally {

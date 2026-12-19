@@ -1,0 +1,50 @@
+# =====================================================================
+# Release — dipicu oleh tag `v*` (mis. v2.3.1)
+#
+# Build ulang dari tag (bukan dari artifact lokal), lalu lampirkan jar tiap
+# modul ke GitHub Release. JitPack otomatis mem-build tag yang sama sehingga
+# `com.github.wnr-code:wnr-core:<versi>` bisa dipakai.
+# =====================================================================
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publikasikan ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout (tag)
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build + test
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Kumpulkan jar
+        run: |
+          mkdir -p dist
+          for m in wnr-annotations wnr-core wnr-tools; do
+            cp "$m"/build/libs/*.jar dist/ 2>/dev/null || true
+          done
+          ls -l dist
+
+      - name: Buat GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.jar \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

@@ -71,7 +71,7 @@ class ConcurrencyFixTest {
     }
 
     @Test
-    fun coalescer_keyBerbedaBerjalanSendiriSendiri() = runBlocking {
+    fun coalescer_keyBerbedaBerjalanSendiriSendiri(): Unit = runBlocking {
         val coalescer = RequestCoalescer()
         val a = async { coalescer.execute("GET /a") { delay(30); WnrResponse.Success("a") } }
         val b = async { coalescer.execute("GET /b") { WnrResponse.Success("b") } }
@@ -81,7 +81,7 @@ class ConcurrencyFixTest {
     }
 
     @Test
-    fun coalescer_slotDihapusSetelahSelesai() = runBlocking {
+    fun coalescer_slotDihapusSetelahSelesai(): Unit = runBlocking {
         val coalescer = RequestCoalescer()
         coalescer.execute("GET /x") { WnrResponse.Success("ok") }
         assertEquals(0, coalescer.size(), "tidak ada slot tertinggal")
@@ -91,7 +91,7 @@ class ConcurrencyFixTest {
     // ==================== C-02: pembatalan pemilik tidak menulari penumpang ====================
 
     @Test
-    fun coalescer_pembatalanPemilikMenjadiErrorBagiPenumpang() = runBlocking {
+    fun coalescer_pembatalanPemilikMenjadiErrorBagiPenumpang(): Unit = runBlocking {
         val coalescer = RequestCoalescer()
         val mulai = CompletableDeferred<Unit>()
         val gerbang = CompletableDeferred<Unit>()
@@ -176,7 +176,7 @@ class ConcurrencyFixTest {
     // ==================== C-03: override coalescing per panggilan ====================
 
     @Test
-    fun getCoalesced_bisaDipaksaWalauConfigMati() = runBlocking(Dispatchers.Default) {
+    fun getCoalesced_bisaDipaksaWalauConfigMati(): Unit = runBlocking(Dispatchers.Default) {
         val mocking = WnrCoreConfig.enableMocking
         val fallback = WnrCoreConfig.mockFallbackToNetwork
         val global = WnrCoreConfig.coalesceIdenticalRequests
@@ -204,7 +204,7 @@ class ConcurrencyFixTest {
     }
 
     @Test
-    fun getCoalesced_bisaDimatikanPerPanggilan() = runBlocking(Dispatchers.Default) {
+    fun getCoalesced_bisaDimatikanPerPanggilan(): Unit = runBlocking(Dispatchers.Default) {
         val mocking = WnrCoreConfig.enableMocking
         val fallback = WnrCoreConfig.mockFallbackToNetwork
         val global = WnrCoreConfig.coalesceIdenticalRequests

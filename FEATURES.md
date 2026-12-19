@@ -3,8 +3,9 @@
 🔧 Versi: `2.3.1` · Diperbarui: 18 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
-> **2.3.1**: audit **fungsional** — 23 perilaku salah diperbaiki (F-01…F-27) dan dikunci
-> dengan 25 test baru (**143 test lulus, 0 gagal**). Tidak ada API publik yang dihapus.
+> **2.3.1**: audit **fungsional** — 26 perilaku salah diperbaiki (F-01…F-30) dan dikunci
+> dengan 25 test baru. **CI GitHub Actions** membuktikan build nyata: **151 test lulus, 0 gagal**
+> (17 kelas) di JDK **17/21/25/27** dengan dependensi asli. Tidak ada API publik yang dihapus.
 > Rincian sebelum/sesudah + batasan: [`docs/AUDIT-FUNGSIONAL.md`](docs/AUDIT-FUNGSIONAL.md).
 > Dependensi (OkHttp **5.5.1**, Gson **2.15.0**, coroutines **1.11.0**): [`docs/AUDIT-2.3.0.md`](docs/AUDIT-2.3.0.md).
 
@@ -111,6 +112,9 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | Logging + redaksi header sensitif | ✅ | `Logger` |
 | Log ke file | 🟡 | `enableLogToFile` (config) |
 | Trace/OpenTelemetry ekspor | ❌ | — |
+| CI GitHub Actions (build + test JDK 17–27) | ✅ | `.github/workflows/ci.yml` |
+| Integration test ke API sungguhan | ✅ | `LiveApiTest` 8 test + `:sample-app:liveDemo` (`docs/LIVE-API.md`) |
+| Rilis otomatis dari tag | ✅ | `.github/workflows/release.yml` |
 | Coverage (JaCoCo) | ❌ | — |
 
 ## 9. Paginasi
@@ -142,8 +146,11 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 ## Ringkasan angka
 
 - Kelas terkompilasi: **355** (annotations 76 · core 119 · tools 24 · test 129 · sample 7)
-- Unit test: **143 lulus, 0 gagal** (16 kelas, termasuk `Audit3Test` 15 test, `AuditFuncTest` 19 test, `AuditFuncToolsTest` 6 test)
-- Test integrasi MockWebServer: **8 ditulis & terkompilasi, belum dijalankan** di environment ini
+- Unit test lokal (sandbox, stub dependensi): **143 lulus, 0 gagal** (16 kelas)
+- Unit test di **CI** (jar asli + MockWebServer): **151 lulus, 0 gagal** (17 kelas)
+- Integration test ke **API publik nyata**: **8 lulus, 0 gagal** (+ demo 5 bagian)
+- Build CI: `./gradlew build` **hijau** di JDK 17, 21, 25, dan 27
+- Test integrasi MockWebServer: **8 lulus** di CI (sebelumnya belum pernah dijalankan)
 - Error kompilasi: **0** (baseline sebelum audit: 118)
 - Akses `internal` lintas modul: **0** · kelas duplikat: **0**
 

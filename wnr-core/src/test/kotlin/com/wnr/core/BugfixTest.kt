@@ -79,7 +79,7 @@ class BugfixTest {
     // ==================== B-02: circuit breaker ====================
 
     @Test
-    fun circuitBreaker_tidakTerbukaKarenaErrorKlien() = runBlocking {
+    fun circuitBreaker_tidakTerbukaKarenaErrorKlien(): Unit = runBlocking {
         val enabled = WnrCoreConfig.circuitBreakerEnabled
         val threshold = WnrCoreConfig.circuitBreakerThreshold
         WnrCoreConfig.circuitBreakerEnabled = true
@@ -322,7 +322,7 @@ class BugfixTest {
     // ==================== B-19: Downloader tidak mengklaim checksum palsu ====================
 
     @Test
-    fun downloader_overwriteFalseTetapVerifikasiChecksum() = runBlocking {
+    fun downloader_overwriteFalseTetapVerifikasiChecksum(): Unit = runBlocking {
         val file = File.createTempFile("wnr-download", ".bin")
         file.writeText("halo")
         try {
@@ -358,7 +358,7 @@ class BugfixTest {
     // ==================== B-21: fallback mock bisa dimatikan ====================
 
     @Test
-    fun mock_tanpaRuleBisaGagalCepat() = runBlocking {
+    fun mock_tanpaRuleBisaGagalCepat(): Unit = runBlocking {
         val mocking = WnrCoreConfig.enableMocking
         val fallback = WnrCoreConfig.mockFallbackToNetwork
         WnrCoreConfig.enableMocking = true
