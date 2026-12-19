@@ -3,7 +3,7 @@
 Dokumen ini menjelaskan **bagaimana orang lain memakai wnr-core** dan **bagaimana
 maintainer menerbitkan versi baru**.
 
-- Versi terbit terakhir: **2.3.2** → <https://github.com/wnr-code/wnr-core/releases>
+- Versi terbit terakhir: **2.3.3** → <https://github.com/wnr-code/wnr-core/releases>
 - Koordinat Maven: `com.github.wnr-code:wnr-core:<versi>`
   (sama untuk semua kanal — JitPack, GitHub Packages, `mavenLocal`)
 
@@ -43,15 +43,15 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:v2.3.2")   // versi = nama tag
+    implementation("com.github.wnr-code:wnr-core:v2.3.3")   // versi = nama tag
 }
 ```
 
 JitPack mem-build tag yang di-push. Cek status build:
-`https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/build.log`
+`https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.3/build.log`
 
-> **Penting:** JitPack memakai **nama tag** sebagai versi, jadi tulis `v2.3.2`.
-> GitHub Packages memakai versi artefak (`2.3.2`). Nomor artefaknya tetap sama.
+> **Penting:** JitPack memakai **nama tag** sebagai versi, jadi tulis `v2.3.3`.
+> GitHub Packages memakai versi artefak (`2.3.3`). Nomor artefaknya tetap sama.
 
 ### B. GitHub Packages (butuh token `read:packages`)
 
@@ -68,7 +68,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.2")
+    implementation("com.github.wnr-code:wnr-core:2.3.3")
 }
 ```
 
@@ -85,7 +85,7 @@ cd wnr-core
 
 ```kotlin
 repositories { mavenLocal() }
-dependencies { implementation("com.github.wnr-code:wnr-core:2.3.2") }
+dependencies { implementation("com.github.wnr-code:wnr-core:2.3.3") }
 ```
 
 ### D. Jar langsung (tanpa Gradle)
@@ -107,7 +107,7 @@ Unduh dari [Releases](https://github.com/wnr-code/wnr-core/releases) —
 <dependency>
   <groupId>com.github.wnr-code</groupId>
   <artifactId>wnr-core</artifactId>
-  <version>2.3.2</version>
+  <version>2.3.3</version>
 </dependency>
 ```
 
@@ -154,10 +154,10 @@ curl -s https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/wnr-core-v2.3.2.p
 
 | Gejala | Penyebab | Solusi |
 |---|---|---|
-| `Could not find com.github.wnr-code:wnr-core:v2.3.2` | JitPack belum selesai build tag | buka jitpack.io, klik *Get it*, cek `build.log`; sementara pakai kanal B/C |
+| `Could not find com.github.wnr-code:wnr-core:v2.3.3` | JitPack belum selesai build tag | buka jitpack.io, klik *Get it*, cek `build.log`; sementara pakai kanal B/C |
 | `401 Unauthorized` dari `maven.pkg.github.com` | token tidak punya `read:packages` | buat PAT klasik dengan scope `read:packages` |
 | `Unsupported class file major version 65` | JDK pemakai < 21 tapi artefak 21 | pakai bytecode 17 (default) atau samakan `wnr.jvmTarget` |
-| `NoSuchMethodError: okhttp3.HttpUrl.encodedPath()` | OkHttp 4 dipaksa oleh dependency lain | wnr-core 2.3.2 memakai `val encodedPath` (JVM signature sama); naikkan OkHttp ke 5.x |
+| `NoSuchMethodError: okhttp3.HttpUrl.encodedPath()` | OkHttp 4 dipaksa oleh dependency lain | wnr-core ≥ 2.3.2 memakai `val encodedPath` (JVM signature sama); naikkan OkHttp ke 5.x |
 | Android: `Desugaring` error | desugaring belum aktif | lihat [`INTEGRASI-IDE.md`](INTEGRASI-IDE.md) |
 
 ---

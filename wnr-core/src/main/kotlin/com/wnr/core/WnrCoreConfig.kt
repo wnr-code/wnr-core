@@ -20,7 +20,7 @@ import okhttp3.Interceptor
 object WnrCoreConfig {
 
     /** Versi library saat ini. */
-    const val VERSION: String = "2.3.2"
+    const val VERSION: String = "2.3.3"
 
     // ===================== LOGGING =====================
     /** Aktifkan log request/response. Default MATI agar token/body tidak bocor ke log produksi. */

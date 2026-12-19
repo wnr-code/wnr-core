@@ -1,4 +1,4 @@
-# 📘 Panduan Lengkap WNR Core 2.3.2
+# 📘 Panduan Lengkap WNR Core 2.3.3
 
 > Dokumen ini menjelaskan **apa itu WNR Core, untuk apa, dan bagaimana memakainya** —
 > ditulis untuk pengembang yang baru pertama kali melihat library ini.
@@ -823,7 +823,7 @@ Default sink menulis ke stdout. Contoh output:
 
 | Properti | Default | Arti |
 |---|---|---|
-| `VERSION` | `"2.3.2"` | versi library (read-only) |
+| `VERSION` | `"2.3.3"` | versi library (read-only) |
 | `enableLogging` | `false` | log semua request/response |
 | `debugMode` | `false` | log tambahan (rate limit, dsb.) |
 | `maxRetryCount` | `3` | retry default |
@@ -832,7 +832,7 @@ Default sink menulis ke stdout. Contoh output:
 | `downloadTimeoutSeconds` | `60` | timeout baca body; perubahan langsung dipakai (client dibangun ulang otomatis sejak 2.3.0) |
 | `callTimeoutSeconds` | `0` | timeout total satu call (0 = tanpa batas) |
 | `defaultHeaders` | `{}` | header untuk semua request |
-| `userAgent` | `wnr-core/2.3.2` | User-Agent default |
+| `userAgent` | `wnr-core/2.3.3` | User-Agent default |
 | `converter` | `GsonConverter` | SPI parsing JSON ⇄ objek |
 | `rejectDuplicateRequest` | `false` | tolak request identik dalam jendela waktu (aktifkan bila perlu) |
 | `duplicateWindowMs` | `1500` | panjang jendela anti-duplikat |

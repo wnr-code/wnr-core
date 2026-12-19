@@ -1,6 +1,6 @@
-# 📊 Status Fitur WNR Core 2.3.2
+# 📊 Status Fitur WNR Core 2.3.3
 
-🔧 Versi: `2.3.2` · Diperbarui: 19 Desember 2026
+🔧 Versi: `2.3.3` · Diperbarui: 19 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 > **2.3.1**: audit **fungsional** — 26 perilaku salah diperbaiki (F-01…F-30) dan dikunci

@@ -1,15 +1,19 @@
 # =====================================================================
 # Publish — terbitkan artefak ke GitHub Packages
 #
-# Dipicu saat GitHub Release dipublikasikan, saat workflow Release selesai
-# sukses (karena event release dari GITHUB_TOKEN tidak memicu workflow lain),
-# atau manual (workflow_dispatch). Konsumen bisa memakai:
+# Dipicu saat TAG di-push (paling cepat, publish langsung jalan), saat GitHub
+# Release dipublikasikan, saat workflow Release selesai sukses (event release
+# dari GITHUB_TOKEN tidak memicu workflow lain), atau manual (workflow_dispatch).
+# Konsumen bisa memakai:
 #   implementation("com.github.wnr-code:wnr-core:<versi>")
 # dengan repository maven.pkg.github.com (lihat docs/PUBLIKASI.md).
 # =====================================================================
 name: Publish
 
 on:
+  # 1) Paling cepat: langsung saat tag di-push (tidak menunggu GitHub Release).
+  push:
+    tags: ['v*']
   release:
     types: [published]
   # Release dibuat oleh release.yml memakai GITHUB_TOKEN, dan event dari token
@@ -46,6 +50,17 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+
+      - name: Pastikan tag cocok dengan versi (bila dipicu tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          POM_VER=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          echo "tag=$TAG_VER · gradle.properties=$POM_VER"
+          if [ "$TAG_VER" != "$POM_VER" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME tidak cocok dengan wnrVersion=$POM_VER"
+            exit 1
+          fi
 
       - name: Pastikan versi sinkron (gradle.properties vs WnrCoreConfig)
         run: |

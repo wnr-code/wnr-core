@@ -24,6 +24,7 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 2.3.0 | Upgrade dependensi (OkHttp 5, Gson 2.15, coroutines 1.11) + 7 perbaikan audit | 5 API aditif | 118 |
 | 2.3.1 | Audit fungsional (F-01…F-30) + CI GitHub Actions JDK 17–27 | 2 API aditif | 143 lokal / **151 CI** |
 | 2.3.2 | Distribusi: satu koordinat, GitHub Packages, bukti konsumen, berkas komunitas | 0 API | 151 CI + 8 live |
+| 2.3.3 | Publikasi otomatis saat tag di-push, tanpa javadoc jar kosong, cek tag↔versi | 0 API | 151 CI + 8 live |
 
 ---
 
@@ -422,6 +423,21 @@ memperbaiki 23 perilaku yang ternyata salah. Detail sebelum/sesudah + bukti:
 
 ```kotlin
 println(WnrCoreConfig.VERSION)   // "2.3.1"
+```
+
+## 2.3.3 — Terbit otomatis, tanpa artefak kosong
+
+Rilis distribusi lanjutan; tidak ada perubahan API.
+
+| Perbaikan | Efek untuk pemakai |
+|---|---|
+| `publish.yml` dipicu **push tag `v*`** | artefak GitHub Packages ada beberapa menit setelah tag, tanpa menunggu Release |
+| cek **tag ↔ `wnrVersion`** sebelum upload | tidak akan pernah ada artefak berlabel versi salah |
+| `javadoc.jar` kosong dihapus | tidak ada lagi jar 261 B yang membingungkan (dokumentasi: README + `docs/` + sources jar) |
+
+```kotlin
+implementation("com.github.wnr-code:wnr-core:v2.3.3")  // JitPack
+implementation("com.github.wnr-code:wnr-core:2.3.3")   // GitHub Packages / mavenLocal
 ```
 
 ## 2.3.2 — Siap dipakai orang lain

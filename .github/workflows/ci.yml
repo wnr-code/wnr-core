@@ -198,6 +198,7 @@ jobs:
           }
           kotlin { jvmToolchain(17) }
           application { mainClass.set("KonsumenKt") }
+          tasks.named<JavaExec>("run") { systemProperty("wnr.versiHarapan", "$V") }
           EOF
           cat > /tmp/konsumen/src/main/kotlin/Konsumen.kt <<'EOF'
           import com.wnr.annotations.GET
@@ -212,8 +213,11 @@ jobs:
           }
 
           fun main() {
-              println("versi library : " + WnrCoreConfig.VERSION)
-              check(WnrCoreConfig.VERSION.isNotBlank())
+              val harapan = System.getProperty("wnr.versiHarapan")
+              println("versi library : " + WnrCoreConfig.VERSION + " (harapan: " + harapan + ")")
+              check(WnrCoreConfig.VERSION == harapan) {
+                  "WnrCoreConfig.VERSION tidak sama dengan versi artefak yang di-resolve"
+              }
 
               // JSON toolkit
               val json = """{"data":{"items":[{"id":7,"nama":"Ani"}]}}"""
