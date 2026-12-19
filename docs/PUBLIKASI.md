@@ -129,26 +129,26 @@ memeriksa versi `gradle.properties` (`wnrVersion`) **sama** dengan `WnrCoreConfi
 
 ---
 
-## 3b. Status verifikasi nyata (19 Desember 2026, v2.3.2)
+## 3b. Status verifikasi nyata (19 Desember 2026, v2.3.3)
 
-| Kanal | Status | Bukti / cara memeriksa |
+| Kanal | Status | Bukti |
 |---|---|---|
-| GitHub Release (jar) | ✅ terbit | 7 aset: `wnr-core`, `wnr-tools`, `wnr-annotations` + sources/javadoc |
-| GitHub Packages | ✅ terbit | workflow **Publish** run `50484196043` — langkah *Terbitkan* sukses. Daftar paket: <https://github.com/wnr-code?tab=packages> (sandbox tidak punya izin `read:packages` untuk membacanya lewat API) |
-| JitPack | ✅ **terverifikasi** | API build JitPack mengembalikan `status: ok`, `isTag: true`, `jdk: 17`, `modules: wnr-annotations, wnr-core, wnr-tools`, `commit: 3363c80`; POM `https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/wnr-core-v2.3.2.pom` dapat diunduh dan dependency-nya menunjuk `com.github.wnr-code:wnr-annotations:v2.3.2` |
-| mavenLocal | ✅ terverifikasi | job CI `konsumen` |
-| Pemakaian oleh proyek lain | ✅ terverifikasi | job CI `konsumen` (proyek Gradle terpisah di `/tmp`) |
+| GitHub Release (jar) | ✅ terbit | Release `v2.3.3` — 6 aset (`wnr-core`, `wnr-tools`, `wnr-annotations` + masing-masing `-sources.jar`); jar javadoc kosong sudah tidak dibuat |
+| GitHub Packages | ✅ terbit **otomatis** | workflow **Publish** run `50487016675`, terpicu `push` tag `v2.3.3` (tanpa menunggu Release). Daftar paket: <https://github.com/wnr-code?tab=packages> |
+| JitPack | ✅ terverifikasi | API: `status: ok`, `isTag: true`, `jdk: 17`, `commit: 3acbbbf`, 3 modul; `build.log` → **BUILD SUCCESSFUL**, artefak `.jar` / `.module` / `.pom` + `-sources.jar` untuk ketiga modul |
+| mavenLocal | ✅ terverifikasi | CI run `50486449846` job `Konsumen` |
+| Pemakaian oleh proyek lain | ✅ terverifikasi | job CI `Konsumen`: proyek Gradle terpisah di `/tmp` memakai jar, dan `WnrCoreConfig.VERSION` harus **sama** dengan versi artefak |
 
-Cara memeriksa sendiri:
+Cara memeriksa sendiri (tanpa akun):
 
 ```bash
-# status build JitPack (JSON)
-curl -s https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.2
+# status build JitPack (JSON): harus "status": "ok"
+curl -s https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.3
+# log build lengkap: cari "BUILD SUCCESSFUL" + daftar artefak
+curl -s https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.3/build.log | tail -40
 # POM yang benar-benar disajikan JitPack
-curl -s https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/wnr-core-v2.3.2.pom
+curl -s https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.3/wnr-core-v2.3.3.pom
 ```
-
----
 
 ## 4. Troubleshooting
 

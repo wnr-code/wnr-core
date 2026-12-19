@@ -153,7 +153,7 @@ dependencies {
 
 | Kanal | Perlu token? | Catatan |
 |---|---|---|
-| **JitPack** | tidak | build dari tag → versi **`v2.3.3`** (nama tag). ✅ ter-build otomatis ([status](https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.3)) |
+| **JitPack** | tidak | build dari tag → versi **`v2.3.3`** (nama tag). ✅ `status: ok`, 3 modul, JDK 17 ([status](https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.3)) |
 | **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat tag di-push → versi **`2.3.3`** |
 | **mavenLocal** | tidak | `./gradlew publishToMavenLocal` untuk fork/offline |
 | **Jar langsung** | tidak | unduh dari [Releases](https://github.com/wnr-code/wnr-core/releases) |
