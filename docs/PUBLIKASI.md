@@ -135,9 +135,18 @@ memeriksa versi `gradle.properties` (`wnrVersion`) **sama** dengan `WnrCoreConfi
 |---|---|---|
 | GitHub Release (jar) | ✅ terbit | 7 aset: `wnr-core`, `wnr-tools`, `wnr-annotations` + sources/javadoc |
 | GitHub Packages | ✅ terbit | workflow **Publish** run `50484196043` — langkah *Terbitkan* sukses. Daftar paket: <https://github.com/wnr-code?tab=packages> (sandbox tidak punya izin `read:packages` untuk membacanya lewat API) |
-| JitPack | ⏳ menunggu build | tag `v2.3.2` sudah di-push; `jitpack.io` tidak terjangkau dari sandbox ini, jadi **belum diverifikasi** di sini. Buka <https://jitpack.io/#wnr-code/wnr-core/v2.3.2> lalu *Get it* |
+| JitPack | ✅ **terverifikasi** | API build JitPack mengembalikan `status: ok`, `isTag: true`, `jdk: 17`, `modules: wnr-annotations, wnr-core, wnr-tools`, `commit: 3363c80`; POM `https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/wnr-core-v2.3.2.pom` dapat diunduh dan dependency-nya menunjuk `com.github.wnr-code:wnr-annotations:v2.3.2` |
 | mavenLocal | ✅ terverifikasi | job CI `konsumen` |
 | Pemakaian oleh proyek lain | ✅ terverifikasi | job CI `konsumen` (proyek Gradle terpisah di `/tmp`) |
+
+Cara memeriksa sendiri:
+
+```bash
+# status build JitPack (JSON)
+curl -s https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.2
+# POM yang benar-benar disajikan JitPack
+curl -s https://jitpack.io/com/github/wnr-code/wnr-core/v2.3.2/wnr-core-v2.3.2.pom
+```
 
 ---
 
