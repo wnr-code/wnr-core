@@ -182,10 +182,11 @@ git push origin main
 git tag -a v2.4.0 -m "v2.4.0 — <ringkasan>"
 git push origin v2.4.0
 
-# 5. publish.yml otomatis menerbitkan ke GitHub Packages.
-#    Catatan: Release dibuat release.yml memakai GITHUB_TOKEN, dan event dari token
-#    itu tidak memicu workflow lain — karena itu publish.yml juga dipicu oleh
-#    workflow_run(Release). Bisa juga dijalankan manual:
+# 5. publish.yml otomatis menerbitkan ke GitHub Packages — dipicu oleh push tag
+#    di langkah 4 (satu jalur saja; pemicu `release: published` sengaja tidak
+#    dipakai karena Github tidak menjalankannya untuk Release dari GITHUB_TOKEN,
+#    dan `workflow_run` ganda membuat upload kedua ditolak 409 Conflict).
+#    Bisa juga dijalankan manual (mis. menerbitkan ulang setelah perbaikan):
 gh workflow run publish.yml --ref main
 ```
 

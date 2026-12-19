@@ -21,6 +21,9 @@ tidak ada lagi artefak kosong. Tidak ada perubahan API.
 
 ### Diubah
 
+- Pemicu publikasi disederhanakan menjadi **satu jalur** (`push` tag `v*` + manual).
+  `release: published` dan `workflow_run` dihapus karena keduanya memicu publikasi
+  kedua untuk versi yang sama dan Maven menolak menimpa versi (409 Conflict).
 - `wnr-core` tidak lagi memproduksi `javadoc.jar` kosong (~261 B). Dokumentasi tersedia
   di README/`docs/` dan `-sources.jar`; JitPack menyediakan javadoc sendiri.
 
