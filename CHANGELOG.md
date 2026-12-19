@@ -6,6 +6,34 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan
 
 ---
 
+## [2.3.3] — 2026-12-19
+
+Rilis distribusi lanjutan: artefak **terbit otomatis begitu tag di-push**, dan
+tidak ada lagi artefak kosong. Tidak ada perubahan API.
+
+### Ditambahkan
+
+- `publish.yml` kini juga dipicu **`push` tag `v*`** — artefak GitHub Packages tersedia
+  beberapa menit setelah tag, tidak menunggu GitHub Release (dulu bergantung pada
+  event `release: published` yang tidak pernah terpicu oleh `GITHUB_TOKEN`).
+- Langkah **cek tag ↔ `wnrVersion`**: build merah bila tag tidak sama dengan versi,
+  sehingga tidak mungkin terbit artefak berlabel salah.
+
+### Diubah
+
+- `wnr-core` tidak lagi memproduksi `javadoc.jar` kosong (~261 B). Dokumentasi tersedia
+  di README/`docs/` dan `-sources.jar`; JitPack menyediakan javadoc sendiri.
+
+### Migrasi
+
+Tidak ada perubahan kode maupun API. Bila memakai JitPack, versi = nama tag:
+
+```kotlin
+implementation("com.github.wnr-code:wnr-core:v2.3.3")
+```
+
+---
+
 ## [2.3.2] — 2026-12-19
 
 Rilis **distribusi**: artefak kini benar-benar bisa diambil dan dipakai proyek lain,

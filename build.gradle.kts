@@ -1,5 +1,5 @@
 // =====================================================================
-// Root build file — wnr-core 2.3.2
+// Root build file — wnr-core 2.3.3
 //
 // Matriks toolchain yang DIDUKUNG:
 //   Gradle 9.9.4 (wrapper) · Kotlin 2.5.0 · JDK 17–27 untuk menjalankan Gradle
@@ -26,7 +26,7 @@ allprojects {
     // dependency antar modul (wnr-core → wnr-annotations) tidak dapat di-resolve
     // oleh konsumen. Sekarang identik dengan koordinat JitPack yang sudah dipakai.
     group = "com.github.wnr-code"
-    version = providers.gradleProperty("wnrVersion").getOrElse("2.3.2")
+    version = providers.gradleProperty("wnrVersion").getOrElse("2.3.3")
 }
 
 tasks.register("clean", Delete::class) {

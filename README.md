@@ -1,4 +1,4 @@
-# 🧠 WNR Core 2.3.2 — SDK modular Kotlin
+# 🧠 WNR Core 2.3.3 — SDK modular Kotlin
 
 > Toolkit produksi untuk aplikasi Kotlin: HTTP client, API beranotasi gaya Retrofit,
 > toolkit JSON, generator model & OpenAPI, retry/circuit breaker/rate limit/mock/metrik,
@@ -144,17 +144,17 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    // JitPack memakai NAMA TAG sebagai versi -> tulis v2.3.2
-    implementation("com.github.wnr-code:wnr-core:v2.3.2")           // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:v2.3.2") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:v2.3.2")        // generator (build-time)
+    // JitPack memakai NAMA TAG sebagai versi -> tulis v2.3.3
+    implementation("com.github.wnr-code:wnr-core:v2.3.3")           // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:v2.3.3") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:v2.3.3")        // generator (build-time)
 }
 ```
 
 | Kanal | Perlu token? | Catatan |
 |---|---|---|
-| **JitPack** | tidak | build dari tag → versi **`v2.3.2`** (nama tag). ✅ sudah ter-build ([status](https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.2)) |
-| **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat Release → versi **`2.3.2`** |
+| **JitPack** | tidak | build dari tag → versi **`v2.3.3`** (nama tag). ✅ ter-build otomatis ([status](https://jitpack.io/api/builds/com.github.wnr-code/wnr-core/v2.3.3)) |
+| **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat tag di-push → versi **`2.3.3`** |
 | **mavenLocal** | tidak | `./gradlew publishToMavenLocal` untuk fork/offline |
 | **Jar langsung** | tidak | unduh dari [Releases](https://github.com/wnr-code/wnr-core/releases) |
 
@@ -188,7 +188,7 @@ when (val res = api.getUser(7)) {
 
 ---
 
-## 📦 Fitur 2.3.2 — siap dipakai orang lain
+## 📦 Distribusi (2.3.2 → 2.3.3) — siap dipakai orang lain
 
 Fokus rilis ini **distribusi**, bukan fitur baru: artefak benar-benar bisa diambil dan
 dipakai proyek lain, dengan koordinat yang sama di semua kanal.
@@ -210,7 +210,7 @@ Install (JitPack, tanpa token):
 // settings.gradle.kts
 repositories { mavenCentral(); maven("https://jitpack.io") }
 // build.gradle.kts
-dependencies { implementation("com.github.wnr-code:wnr-core:v2.3.2") }
+dependencies { implementation("com.github.wnr-code:wnr-core:v2.3.3") }
 ```
 
 Kanal lain (GitHub Packages, mavenLocal, jar, Maven XML) + troubleshooting:
@@ -431,6 +431,19 @@ Semua versi dependency ada di [`gradle/libs.versions.toml`](gradle/libs.versions
 ---
 
 ## 🔁 Migrasi
+
+### 2.3.2 → 2.3.3 (tanpa perubahan API)
+
+| Perubahan | Dampak | Tindakan |
+|---|---|---|
+| Publikasi GitHub Packages dipicu **tag push** | artefak tersedia beberapa menit setelah tag, tanpa menunggu Release | tidak ada |
+| `wnr-core-<versi>-javadoc.jar` tidak lagi dibuat | dulu berisi kosong (~261 B) | dokumentasi pakai README/`docs/` + `-sources.jar` |
+| tag dicek cocok dengan `wnrVersion` di CI | salah tag = build merah, bukan artefak salah versi | tidak ada |
+
+```kotlin
+implementation("com.github.wnr-code:wnr-core:2.3.3")   // GitHub Packages / mavenLocal
+implementation("com.github.wnr-code:wnr-core:v2.3.3")  // JitPack (nama tag)
+```
 
 ### 2.3.1 → 2.3.2 (distribusi; satu perubahan koordinat)
 

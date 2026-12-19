@@ -12,7 +12,7 @@ body:
     id: versi
     attributes:
       label: Versi wnr-core
-      placeholder: "2.3.2 (lihat WnrCoreConfig.VERSION)"
+      placeholder: "2.3.3 (lihat WnrCoreConfig.VERSION)"
     validations:
       required: true
   - type: dropdown

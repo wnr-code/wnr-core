@@ -34,7 +34,9 @@ java {
         targetCompatibility = JavaVersion.toVersion(wnrJvmTarget)
     }
     withSourcesJar()
-    withJavadocJar()
+    // Javadoc jar SENGAJA tidak dibuat: modul ini Kotlin-only sehingga Gradle hanya
+    // menghasilkan jar javadoc kosong (~261 B) yang membingungkan konsumen.
+    // Dokumentasi: README + docs/ + sources jar. (2.3.3)
 }
 
 kotlin {
