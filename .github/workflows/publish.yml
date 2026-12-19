@@ -1,8 +1,9 @@
 # =====================================================================
 # Publish — terbitkan artefak ke GitHub Packages
 #
-# Dipicu saat GitHub Release dipublikasikan (release.yml membuatnya dari tag)
-# atau manual. Konsumen bisa memakai:
+# Dipicu saat GitHub Release dipublikasikan, saat workflow Release selesai
+# sukses (karena event release dari GITHUB_TOKEN tidak memicu workflow lain),
+# atau manual (workflow_dispatch). Konsumen bisa memakai:
 #   implementation("com.github.wnr-code:wnr-core:<versi>")
 # dengan repository maven.pkg.github.com (lihat docs/PUBLIKASI.md).
 # =====================================================================
@@ -11,6 +12,12 @@ name: Publish
 on:
   release:
     types: [published]
+  # Release dibuat oleh release.yml memakai GITHUB_TOKEN, dan event dari token
+  # itu TIDAK memicu workflow lain. Karena itu publikasi juga dipicu oleh
+  # selesainya workflow Release (workflow_run tetap jalan).
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -25,6 +32,8 @@ permissions:
 jobs:
   publish:
     name: Terbitkan ke GitHub Packages
+    # workflow_run juga terpicu saat Release gagal — jangan terbitkan apa pun kalau begitu
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
