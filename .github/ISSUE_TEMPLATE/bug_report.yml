@@ -1,0 +1,44 @@
+name: 🐞 Laporan bug
+description: Sesuatu tidak bekerja seperti yang didokumentasikan
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Supaya bisa saya reproduksi, lengkapi bagian di bawah.
+        Untuk masalah **keamanan**, jangan pakai form ini — lihat SECURITY.md.
+  - type: input
+    id: versi
+    attributes:
+      label: Versi wnr-core
+      placeholder: "2.3.2 (lihat WnrCoreConfig.VERSION)"
+    validations:
+      required: true
+  - type: dropdown
+    id: modul
+    attributes:
+      label: Modul
+      options: ["wnr-core", "wnr-tools", "wnr-annotations", "sample-app", "tidak yakin"]
+    validations:
+      required: true
+  - type: textarea
+    id: kode
+    attributes:
+      label: Kode minimal untuk reproduksi
+      render: kotlin
+    validations:
+      required: true
+  - type: textarea
+    id: harapan
+    attributes:
+      label: Hasil yang diharapkan vs yang terjadi
+    validations:
+      required: true
+  - type: input
+    id: lingkungan
+    attributes:
+      label: Lingkungan
+      placeholder: "JDK 17, Kotlin 2.5.0, Android API 34 / JVM, Gradle 9.9.4"
+    validations:
+      required: true

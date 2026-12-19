@@ -147,3 +147,98 @@ jobs:
 
       - name: Jalankan sample-app
         run: ./gradlew :sample-app:run --no-daemon --console=plain
+
+  konsumen:
+    name: Konsumen (artefak terbit, proyek terpisah)
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Siapkan JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Pastikan versi sinkron (gradle.properties vs WnrCoreConfig)
+        run: |
+          POM_VER=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          KODE_VER=$(grep -oE 'const val VERSION: String = "[0-9.]+"' \
+            wnr-core/src/main/kotlin/com/wnr/core/WnrCoreConfig.kt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          echo "gradle.properties=$POM_VER · WnrCoreConfig=$KODE_VER"
+          if [ "$POM_VER" != "$KODE_VER" ]; then
+            echo "::error::Versi tidak sinkron"
+            exit 1
+          fi
+
+      - name: Terbitkan ke mavenLocal (seperti pemakai akhir)
+        run: ./gradlew publishToMavenLocal --no-daemon --console=plain
+
+      - name: Bangun proyek konsumen yang benar-benar terpisah
+        run: |
+          V=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          rm -rf /tmp/konsumen && mkdir -p /tmp/konsumen/src/main/kotlin
+          printf 'rootProject.name = "konsumen"\n' > /tmp/konsumen/settings.gradle.kts
+          cat > /tmp/konsumen/build.gradle.kts <<EOF
+          plugins {
+              kotlin("jvm") version "2.5.0"
+              application
+          }
+          repositories {
+              mavenLocal()
+              mavenCentral()
+          }
+          dependencies {
+              implementation("com.github.wnr-code:wnr-core:$V")
+              implementation("com.github.wnr-code:wnr-tools:$V")
+          }
+          kotlin { jvmToolchain(17) }
+          application { mainClass.set("KonsumenKt") }
+          EOF
+          cat > /tmp/konsumen/src/main/kotlin/Konsumen.kt <<'EOF'
+          import com.wnr.annotations.GET
+          import com.wnr.core.JsonQuery
+          import com.wnr.core.WnrClient
+          import com.wnr.core.WnrCoreConfig
+          import com.wnr.tools.ModelGeneratorTools
+
+          interface ApiContoh {
+              @GET("ping")
+              fun ping(): String
+          }
+
+          fun main() {
+              println("versi library : " + WnrCoreConfig.VERSION)
+              check(WnrCoreConfig.VERSION.isNotBlank())
+
+              // JSON toolkit
+              val json = """{"data":{"items":[{"id":7,"nama":"Ani"}]}}"""
+              check(JsonQuery.int(json, "data.items[0].id") == 7)
+              check(JsonQuery.string(json, "data.items[0].nama") == "Ani")
+
+              // generator (modul wnr-tools)
+              val berkas = ModelGeneratorTools.generateModelFiles("""{"id":1,"nama":"Ani"}""", "Pengguna")
+              check(berkas.isNotEmpty()) { "generator tidak menghasilkan berkas" }
+              val kode = berkas.values.first()
+              check(kode.contains("data class")) { "generator tidak menghasilkan data class" }
+              println("generator        : " + berkas.keys.joinToString())
+
+              // client & anotasi bisa di-resolve
+              val client = WnrClient.Builder().baseUrl("https://contoh.test").build()
+              client.close()
+              println("anotasi & client : OK (" + ApiContoh::class.java.name + ")")
+              println("SUKSES: artefak terbit dipakai proyek lain tanpa source proyek ini")
+          }
+          EOF
+          $GITHUB_WORKSPACE/gradlew -p /tmp/konsumen run --no-daemon --console=plain
+
+      - name: Tampilkan koordinat yang diuji
+        if: always()
+        run: |
+          V=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          ls -1 ~/.m2/repository/com/github/wnr-code/*/*/*.jar 2>/dev/null | head -10 || true
+          echo "Diuji: com.github.wnr-code:{wnr-core,wnr-tools}:$V (dari mavenLocal, bukan project dependency)"

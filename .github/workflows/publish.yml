@@ -1,0 +1,77 @@
+# =====================================================================
+# Publish — terbitkan artefak ke GitHub Packages
+#
+# Dipicu saat GitHub Release dipublikasikan (release.yml membuatnya dari tag)
+# atau manual. Konsumen bisa memakai:
+#   implementation("com.github.wnr-code:wnr-core:<versi>")
+# dengan repository maven.pkg.github.com (lihat docs/PUBLIKASI.md).
+# =====================================================================
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (hanya tampilkan koordinat, tidak mengunggah)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Terbitkan ke GitHub Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Siapkan JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Pastikan versi sinkron (gradle.properties vs WnrCoreConfig)
+        run: |
+          POM_VER=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          KODE_VER=$(grep -oE 'const val VERSION: String = "[0-9.]+"' \
+            wnr-core/src/main/kotlin/com/wnr/core/WnrCoreConfig.kt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          echo "gradle.properties=$POM_VER · WnrCoreConfig=$KODE_VER"
+          if [ "$POM_VER" != "$KODE_VER" ]; then
+            echo "::error::Versi tidak sinkron. Samakan gradle.properties (wnrVersion) dengan WnrCoreConfig.VERSION."
+            exit 1
+          fi
+
+      - name: Build + test
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Terbitkan
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: ./gradlew publish --no-daemon --stacktrace
+
+      - name: Ringkas koordinat
+        if: always()
+        run: |
+          V=$(grep -oE '^wnrVersion=[0-9.]+' gradle.properties | cut -d= -f2)
+          {
+            echo '### Publish — koordinat artefak'
+            echo
+            echo '```kotlin'
+            echo "implementation(\"com.github.wnr-code:wnr-core:$V\")"
+            echo "implementation(\"com.github.wnr-code:wnr-annotations:$V\")"
+            echo "implementation(\"com.github.wnr-code:wnr-tools:$V\")"
+            echo '```'
+            echo
+            echo 'Repo konsumen: `maven.pkg.github.com/wnr-code/wnr-core` (butuh token `read:packages`).'
+          } > /tmp/pub.md
+          cat /tmp/pub.md

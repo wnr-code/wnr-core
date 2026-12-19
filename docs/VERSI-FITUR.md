@@ -23,6 +23,7 @@ Legenda status: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ b
 | 2.2.0 | Kompatibilitas toolchain: JDK 17–27, Gradle 9.9.4, Kotlin 2.5.0 | 0 (toolchain) | kompilasi ulang ✅ |
 | 2.3.0 | Upgrade dependensi (OkHttp 5, Gson 2.15, coroutines 1.11) + 7 perbaikan audit | 5 API aditif | 118 |
 | 2.3.1 | Audit fungsional (F-01…F-30) + CI GitHub Actions JDK 17–27 | 2 API aditif | 143 lokal / **151 CI** |
+| 2.3.2 | Distribusi: satu koordinat, GitHub Packages, bukti konsumen, berkas komunitas | 0 API | 151 CI + 8 live |
 
 ---
 
@@ -422,6 +423,34 @@ memperbaiki 23 perilaku yang ternyata salah. Detail sebelum/sesudah + bukti:
 ```kotlin
 println(WnrCoreConfig.VERSION)   // "2.3.1"
 ```
+
+## 2.3.2 — Siap dipakai orang lain
+
+Rilis **distribusi**. Tidak ada fitur/API baru; tujuannya agar artefak bisa diambil dan
+dipakai proyek lain tanpa membaca source repo.
+
+| Kebutuhan pemakai | Cara |
+|---|---|
+| Ambil lewat JitPack (tanpa token) | `implementation("com.github.wnr-code:wnr-core:2.3.2")` + `maven("https://jitpack.io")` |
+| Ambil lewat GitHub Packages | repo `maven.pkg.github.com/wnr-code/wnr-core` + token `read:packages` |
+| Offline / fork | `./gradlew publishToMavenLocal` lalu `mavenLocal()` |
+| Tanpa Gradle | unduh `wnr-core-<versi>.jar` dari Releases |
+
+```kotlin
+// settings.gradle.kts
+repositories { mavenCentral(); maven("https://jitpack.io") }
+
+// build.gradle.kts
+dependencies { implementation("com.github.wnr-code:wnr-core:2.3.2") }
+```
+
+```kotlin
+println(WnrCoreConfig.VERSION)   // "2.3.2"
+```
+
+Bukti bahwa ini bukan klaim: job CI **`konsumen`** membuat proyek Gradle baru di luar repo,
+mendeklarasikan koordinat di atas, lalu menjalankan program yang memakai
+`WnrClient`, `JsonQuery`, anotasi, dan `ModelGeneratorTools` dari **jar** — bukan dari source.
 
 ## Matriks fitur per versi
 

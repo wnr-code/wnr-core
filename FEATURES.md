@@ -1,6 +1,6 @@
-# 📊 Status Fitur WNR Core 2.3.1
+# 📊 Status Fitur WNR Core 2.3.2
 
-🔧 Versi: `2.3.1` · Diperbarui: 18 Desember 2026
+🔧 Versi: `2.3.2` · Diperbarui: 19 Desember 2026
 Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ada
 
 > **2.3.1**: audit **fungsional** — 26 perilaku salah diperbaiki (F-01…F-30) dan dikunci
@@ -138,7 +138,9 @@ Legenda: ✅ berfungsi & teruji · 🟡 berfungsi dengan catatan · ❌ belum ad
 | Android Studio / IntelliJ IDEA | ✅ | panduan: `docs/INTEGRASI-IDE.md` |
 | Android (API 21+, desugaring) | 🟡 | belum diuji di device pada ronde ini |
 | Kotlin Multiplatform | ❌ |
-| Maven Central (signing + Sonatype) | ❌ | baru JitPack + mavenLocal |
+| GitHub Packages (publish otomatis saat Release) | ✅ | `publish.yml` + `publishing.repositories` |
+| Bukti artefak dipakai proyek lain | ✅ | job CI `konsumen` (proyek Gradle terpisah) |
+| Maven Central (signing + Sonatype) | ❌ | baru JitPack + GitHub Packages + mavenLocal |
 | JaCoCo coverage | ❌ |
 
 ---
