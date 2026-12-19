@@ -144,16 +144,17 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.wnr-code:wnr-core:2.3.2")          // runtime
-    // implementation("com.github.wnr-code:wnr-annotations:2.3.2") // hanya kontrak
-    // implementation("com.github.wnr-code:wnr-tools:2.3.2")       // generator (build-time)
+    // JitPack memakai NAMA TAG sebagai versi -> tulis v2.3.2
+    implementation("com.github.wnr-code:wnr-core:v2.3.2")           // runtime
+    // implementation("com.github.wnr-code:wnr-annotations:v2.3.2") // hanya kontrak
+    // implementation("com.github.wnr-code:wnr-tools:v2.3.2")        // generator (build-time)
 }
 ```
 
 | Kanal | Perlu token? | Catatan |
 |---|---|---|
-| **JitPack** | tidak | build dari tag, biasanya siap beberapa menit setelah rilis |
-| **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat Release dipublikasikan |
+| **JitPack** | tidak | build dari tag → versi yang dipakai **`v2.3.2`** (nama tag); status build: lihat [`docs/PUBLIKASI.md`](docs/PUBLIKASI.md) §3b |
+| **GitHub Packages** | ya (`read:packages`) | terbit otomatis saat Release → versi **`2.3.2`** |
 | **mavenLocal** | tidak | `./gradlew publishToMavenLocal` untuk fork/offline |
 | **Jar langsung** | tidak | unduh dari [Releases](https://github.com/wnr-code/wnr-core/releases) |
 
@@ -209,7 +210,7 @@ Install (JitPack, tanpa token):
 // settings.gradle.kts
 repositories { mavenCentral(); maven("https://jitpack.io") }
 // build.gradle.kts
-dependencies { implementation("com.github.wnr-code:wnr-core:2.3.2") }
+dependencies { implementation("com.github.wnr-code:wnr-core:v2.3.2") }
 ```
 
 Kanal lain (GitHub Packages, mavenLocal, jar, Maven XML) + troubleshooting:
