@@ -432,6 +432,7 @@ dipakai proyek lain tanpa membaca source repo.
 | Kebutuhan pemakai | Cara |
 |---|---|
 | Ambil lewat JitPack (tanpa token) | `implementation("com.github.wnr-code:wnr-core:v2.3.2")` + `maven("https://jitpack.io")` |
+| Status build JitPack | ✅ `status: ok`, `isTag: true`, JDK 17, 3 modul (`wnr-annotations`, `wnr-core`, `wnr-tools`) |
 | Ambil lewat GitHub Packages | repo `maven.pkg.github.com/wnr-code/wnr-core` + token `read:packages` |
 | Offline / fork | `./gradlew publishToMavenLocal` lalu `mavenLocal()` |
 | Tanpa Gradle | unduh `wnr-core-<versi>.jar` dari Releases |
